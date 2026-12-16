@@ -32,26 +32,68 @@
   const frame = (slot) =>
     `<polygon points="${hexPoints(0, 0, R * 0.86)}" fill="${slot.light}" stroke="${slot.color}" stroke-width="${R * 0.14}" stroke-linejoin="round"/>
      <polygon points="${hexPoints(0, 0, R * 0.74)}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="${R * 0.04}"/>`;
+  const icon = (slot, inner, w = 1.6) => `${frame(slot)}
+      <g transform="scale(${R / 20})" fill="none" stroke="${slot.color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">${inner}</g>`;
 
   const ART = {
-    hut: (slot) => `${frame(slot)}
-      <g transform="scale(${R / 20})" fill="none" stroke="${slot.color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+    hut: (s) => icon(s, `
         <path d="M-9 -1 L0 -9 L9 -1" />
-        <path d="M-6.5 -3 V8 H6.5 V-3" fill="${slot.light}"/>
-        <path d="M-2.5 8 V2.5 H2.5 V8" fill="#fff"/>
-      </g>`,
-    villager: (slot) => `${frame(slot)}
-      <g transform="scale(${R / 20})" stroke="${slot.color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
-        <path d="M-8.5 9 Q-8.5 0 0 0 Q8.5 0 8.5 9 Z" fill="${slot.light}"/>
+        <path d="M-6.5 -3 V8 H6.5 V-3" fill="${s.light}"/>
+        <path d="M-2.5 8 V2.5 H2.5 V8" fill="#fff"/>`),
+    // Dorf: zwei Häuser, das hintere größer
+    village: (s) => icon(s, `
+        <path d="M-10 0 L-3 -8 L4 0" />
+        <path d="M-8 -1.5 V8 H2 V-1.5" fill="${s.light}"/>
+        <path d="M-4.5 8 V3.5 H-1.5 V8" fill="#fff"/>
+        <path d="M1 3 L5.5 -2 L10 3" />
+        <path d="M2.5 2 V8 H8.5 V2" fill="${s.color}" fill-opacity=".25"/>
+        <path d="M0 -12 V-8 M0 -12 L3 -11 L0 -10" stroke-width="1.2"/>`, 1.5),
+    // Kaserne: Turm mit Zinnen und gekreuzten Schwertern
+    barracks: (s) => icon(s, `
+        <path d="M-8 8 V-6 H-5 V-3 H-2 V-6 H2 V-3 H5 V-6 H8 V8 Z" fill="${s.light}"/>
+        <path d="M-2.5 8 V3 Q0 0 2.5 3 V8" fill="#fff"/>
+        <path d="M-5 -1 L5 -11 M5 -1 L-5 -11" stroke-width="1.3"/>`, 1.5),
+    villager: (s) => icon(s, `
+        <path d="M-8.5 9 Q-8.5 0 0 0 Q8.5 0 8.5 9 Z" fill="${s.light}"/>
         <circle cx="0" cy="-5" r="3.6" fill="#fff"/>
-        <path d="M-3.8 -6.2 Q0 -11 3.8 -6.2 Z" fill="${slot.color}"/>
-        <path d="M-6 -6.2 H6" fill="none"/>
-      </g>`,
+        <path d="M-3.8 -6.2 Q0 -11 3.8 -6.2 Z" fill="${s.color}"/>
+        <path d="M-6 -6.2 H6" fill="none"/>`, 1.5),
+    // Fußsoldat: Helm, Schild und Schwert
+    soldier: (s) => icon(s, `
+        <path d="M-7.5 9 Q-7.5 0 0 0 Q7.5 0 7.5 9 Z" fill="${s.light}"/>
+        <circle cx="0" cy="-5" r="3.6" fill="#fff"/>
+        <path d="M-4.2 -5 Q-4.2 -10.5 0 -10.5 Q4.2 -10.5 4.2 -5 Z" fill="${s.color}"/>
+        <path d="M0 -10.5 V-12.5"/>
+        <path d="M-9.5 1.5 H-3.5 V6 Q-6.5 9.5 -9.5 6 Z" fill="${s.color}" fill-opacity=".35"/>
+        <path d="M7 -9 V5 M5 3 H9" stroke-width="1.4"/>`, 1.5),
   };
-  const LABEL = { hut: "Hütte", villager: "Dorfbewohner" };
+  const LABEL = { hut: "Hütte", village: "Dorf", barracks: "Kaserne", villager: "Dorfbewohner", soldier: "Fußsoldat" };
 
-  // ---------- Spielregeln (laufen beim Host, Anzeige bei allen) ----------
+  // ---------- Regeln ----------
+  const ACTIONS = 5; // Aktionen pro Zug
+  const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen"];
+  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen" };
+  const AGES = ["Hüttenzeitalter", "Dörferzeitalter"];
+
+  // Gebäude: ein Dorfbewohner baut sie auf ein freies Feld neben sich.
+  // Bauen kostet nur Rohstoffe, keine Aktion.
+  const BUILDINGS = {
+    village: { cost: { holz: 2, stein: 1 }, age: 0, once: true, unlocks: 1 },
+    barracks: { cost: { holz: 2, stein: 1, lehm: 1, eisen: 1 }, age: 1 },
+  };
+  // Einheiten: werden neben einem passenden eigenen Gebäude gekauft.
+  // Kaufen kostet nur Rohstoffe, keine Aktion. Neue Einheiten sind erst im nächsten Zug dran.
+  const UNITS = {
+    villager: { cost: { schafe: 1 }, from: ["hut", "village"] },
+    soldier: { cost: { schafe: 1, eisen: 1 }, from: ["barracks"] },
+  };
+  const costText = (cost) => Object.entries(cost).map(([r, n]) => `${n} ${RES_NAME[r]}`).join(" · ");
+
   const pieceAt = (st, col, row) => st.pieces.find((p) => p.col === col && p.row === row) || null;
+  const has = (list, col, row) => list.some((c) => c.col === col && c.row === row);
+  const canAfford = (inv, cost) => Object.entries(cost).every(([r, n]) => (inv?.[r] || 0) >= n);
+  const pay = (inv, cost) => { for (const [r, n] of Object.entries(cost)) inv[r] -= n; };
+  const isUnit = (p) => p.kind === "villager" || p.kind === "soldier";
 
   // Begehbar: nur leere Felder ohne Gebäude/Figur. Rohstoff-Plättchen, Markt
   // und graue Felder sind gesperrt.
@@ -59,9 +101,66 @@
     const c = board.cell(col, row);
     return !!c && c.kind === "empty" && !pieceAt(st, col, row);
   }
+  const freeAround = (board, st, p) =>
+    board.neighbors(board.cell(p.col, p.row)).filter((c) => walkable(board, st, c.col, c.row));
 
-  function reachable(board, st, piece) {
-    return board.neighbors(board.cell(piece.col, piece.row)).filter((c) => walkable(board, st, c.col, c.row));
+  // Was eine Figur in diesem Zug noch darf
+  const canWalk = (st, p) => isUnit(p) && !st.used.includes(p.id) && !st.moved.includes(p.id);
+  const reachable = (board, st, p) => (canWalk(st, p) ? freeAround(board, st, p) : []);
+  const collectable = (board, st, p) =>
+    p.kind === "villager" && canWalk(st, p) ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile") : [];
+  // Gegnerische Dorfbewohner direkt neben einem Fußsoldaten
+  function targets(board, st, p) {
+    if (p.kind !== "soldier" || st.used.includes(p.id)) return [];
+    return board.neighbors(board.cell(p.col, p.row))
+      .map((c) => pieceAt(st, c.col, c.row))
+      .filter((t) => t && t.kind === "villager" && t.owner !== p.owner);
+  }
+
+  // Freie Felder, auf die eine gekaufte Einheit kann
+  function spawnCells(board, st, who, unit) {
+    const out = [];
+    for (const b of st.pieces) {
+      if (b.owner !== who || !UNITS[unit].from.includes(b.kind)) continue;
+      for (const c of freeAround(board, st, b)) if (!out.includes(c)) out.push(c);
+    }
+    return out;
+  }
+
+  function buildable(st, who, kind) {
+    const b = BUILDINGS[kind];
+    if (st.players[who].age < b.age) return `Erst im ${AGES[b.age]}.`;
+    if (b.once && st.pieces.some((p) => p.owner === who && p.kind === kind)) return `Du hast schon ein ${LABEL[kind]}.`;
+    return null;
+  }
+  function buyable(st, who, unit) {
+    if (!st.pieces.some((p) => p.owner === who && UNITS[unit].from.includes(p.kind)))
+      return unit === "soldier" ? "Dafür brauchst du eine Kaserne." : "Dafür brauchst du eine Hütte.";
+    return null;
+  }
+
+  // Fehlende Felder in alten Spielständen ergänzen
+  function normalize(st) {
+    st.actions ??= ACTIONS;
+    st.used ??= [];
+    st.moved ??= [];
+    st.inv ??= {};
+    st.nextId ??= 1;
+    st.news ??= { n: 0, text: "" };
+    for (const e of st.order) {
+      st.players[e].age ??= 0;
+      st.inv[e] ??= {};
+      for (const r of RES) st.inv[e][r] ??= 0;
+    }
+    for (const p of st.pieces) if (p.kind === "villager" && !/-\d+$/.test(p.id)) p.id += "-0";
+    return st;
+  }
+
+  function startTurn(st, who) {
+    st.turn = who;
+    st.actions = ACTIONS;
+    st.used = [];
+    st.moved = [];
   }
 
   // Spieler hinzufügen/entfernen, sodass der Stand zur Lobby passt.
@@ -70,17 +169,17 @@
     const removed = st.order.filter((e) => !emails.includes(e));
     for (const e of removed) {
       if (st.turn === e) startTurn(st, nextTurn(st, e));
-      delete st.inv?.[e];
       st.order = st.order.filter((x) => x !== e);
       st.pieces = st.pieces.filter((p) => p.owner !== e);
       delete st.players[e];
+      delete st.inv?.[e];
     }
     for (const e of emails) {
       if (st.players[e]) continue;
       const used = Object.values(st.players).map((p) => p.slot);
       const slot = SLOTS.findIndex((_, i) => !used.includes(i));
       if (slot < 0) continue; // voll
-      st.players[e] = { slot };
+      st.players[e] = { slot, age: 0 };
       st.order.push(e);
       const [hc, hr] = SLOTS[slot].corner;
       st.pieces.push({ id: `hut-${e}`, kind: "hut", owner: e, col: hc, row: hr });
@@ -107,87 +206,105 @@
     return next;
   }
 
-  const ACTIONS = 5;           // Aktionen pro Zug
-  const BUY_COST = { schafe: 1 }; // neuer Dorfbewohner kostet 1 Fleisch
-  const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen"];
-  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen" };
-
-  // Fehlende Felder in alten Spielständen ergänzen
-  function normalize(st) {
-    st.actions ??= ACTIONS;
-    st.used ??= [];
-    st.inv ??= {};
-    st.nextId ??= 1;
-    for (const e of st.order) {
-      st.inv[e] ??= {};
-      for (const r of RES) st.inv[e][r] ??= 0;
-    }
-    return st;
+  // Ereignis, das alle als Meldung sehen
+  function news(st, text) {
+    st.news = { n: (st.news?.n || 0) + 1, text };
   }
 
-  function startTurn(st, who) {
-    st.turn = who;
-    st.actions = ACTIONS;
-    st.used = [];
+  function kill(st, soldier, victim) {
+    st.pieces = st.pieces.filter((x) => x.id !== victim.id);
+    st.used.push(soldier.id);
+    st.actions -= 1;
+    news(st, `${LABEL.soldier} von ${st.names?.[soldier.owner] || soldier.owner} hat einen ${LABEL.villager} von ${st.names?.[victim.owner] || victim.owner} getötet.`);
   }
-
-  // Rohstoff-Plättchen, die direkt an der Figur liegen
-  function collectable(board, piece) {
-    return board.neighbors(board.cell(piece.col, piece.row)).filter((c) => c.kind === "tile");
-  }
-
-  // Freie Felder rund um die eigene Hütte (dort kommt ein gekaufter Dorfbewohner hin)
-  function spawnCells(board, st, who) {
-    const hut = st.pieces.find((p) => p.kind === "hut" && p.owner === who);
-    return hut ? board.neighbors(board.cell(hut.col, hut.row)).filter((c) => walkable(board, st, c.col, c.row)) : [];
-  }
-
-  const canAfford = (inv, cost) => Object.entries(cost).every(([r, n]) => (inv?.[r] || 0) >= n);
-  const has = (list, col, row) => list.some((c) => c.col === col && c.row === row);
 
   // Aktion prüfen und ausführen. Gibt eine Fehlermeldung oder null zurück.
-  //   { a: "walk",    id, col, row }   Dorfbewohner ein Feld weit laufen lassen
-  //   { a: "collect", id, col, row }   Rohstoff von einem Nachbar-Plättchen einsammeln
-  //   { a: "buy",     col, row }       Dorfbewohner kaufen, an der Hütte absetzen
-  //   { a: "end" }                     Zug beenden
+  //   { a: "walk",    id, col, row }        Figur ein Feld weit laufen lassen (1 Aktion)
+  //   { a: "collect", id, col, row }        Dorfbewohner sammelt vom Nachbar-Plättchen (1 Aktion)
+  //   { a: "attack",  id, target }          Fußsoldat tötet einen Dorfbewohner daneben (1 Aktion)
+  //   { a: "buy",     unit, col, row }      Einheit kaufen (keine Aktion)
+  //   { a: "build",   kind, id, col, row }  Dorfbewohner baut daneben ein Gebäude (keine Aktion)
+  //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
     if (st.turn !== who) return "Du bist nicht am Zug.";
+    const inv = st.inv[who];
+
     if (m.a === "end") {
       startTurn(st, nextTurn(st, who));
       return null;
     }
-    if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
 
     if (m.a === "buy") {
-      if (!canAfford(st.inv[who], BUY_COST)) return "Dafür brauchst du 1 Fleisch.";
-      if (!has(spawnCells(board, st, who), m.col, m.row)) return "Dort kann er nicht hin.";
-      for (const [r, n] of Object.entries(BUY_COST)) st.inv[who][r] -= n;
-      const id = `villager-${who}-${st.nextId++}`;
-      st.pieces.push({ id, kind: "villager", owner: who, col: m.col, row: m.row });
+      const u = UNITS[m.unit];
+      if (!u) return "Unbekannte Einheit.";
+      const why = buyable(st, who, m.unit);
+      if (why) return why;
+      if (!canAfford(inv, u.cost)) return `Dafür brauchst du ${costText(u.cost)}.`;
+      if (!has(spawnCells(board, st, who, m.unit), m.col, m.row)) return "Dort kann er nicht hin.";
+      pay(inv, u.cost);
+      const id = `${m.unit}-${who}-${st.nextId++}`;
+      st.pieces.push({ id, kind: m.unit, owner: who, col: m.col, row: m.row });
       st.used.push(id); // der Neue ist erst im nächsten Zug dran
-    } else {
-      const p = st.pieces.find((x) => x.id === m.id);
-      if (!p || p.owner !== who || p.kind !== "villager") return "Das ist nicht dein Dorfbewohner.";
-      if (st.used.includes(p.id)) return "Dieser Dorfbewohner war in diesem Zug schon dran.";
-      if (m.a === "walk") {
-        if (!has(reachable(board, st, p), m.col, m.row)) return "Dahin kann er nicht laufen.";
-        p.col = m.col;
-        p.row = m.row;
-      } else if (m.a === "collect") {
-        const c = board.cell(m.col, m.row);
-        if (!c || !has(collectable(board, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
-        st.inv[who][c.type] = (st.inv[who][c.type] || 0) + 1;
-      } else return "Unbekannte Aktion.";
-      st.used.push(p.id);
+      return null;
     }
 
-    st.actions -= 1;
+    const p = st.pieces.find((x) => x.id === m.id);
+    if (!p || p.owner !== who || !isUnit(p)) return "Das ist nicht deine Figur.";
+
+    if (m.a === "build") {
+      const b = BUILDINGS[m.kind];
+      if (!b) return "Unbekanntes Gebäude.";
+      if (p.kind !== "villager") return "Nur Dorfbewohner können bauen.";
+      const why = buildable(st, who, m.kind);
+      if (why) return why;
+      if (!canAfford(inv, b.cost)) return `Dafür brauchst du ${costText(b.cost)}.`;
+      if (!has(freeAround(board, st, p), m.col, m.row)) return "Bauen geht nur direkt neben dem Dorfbewohner.";
+      pay(inv, b.cost);
+      st.pieces.push({ id: `${m.kind}-${who}-${st.nextId++}`, kind: m.kind, owner: who, col: m.col, row: m.row });
+      if (b.unlocks && st.players[who].age < b.unlocks) {
+        st.players[who].age = b.unlocks;
+        news(st, `${st.names?.[who] || who} ist jetzt im ${AGES[b.unlocks]}!`);
+      }
+      return null;
+    }
+
+    // Ab hier kostet alles eine Aktion
+    if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
+    if (st.used.includes(p.id)) return `Dieser ${LABEL[p.kind]} war in diesem Zug schon dran.`;
+
+    if (m.a === "walk") {
+      if (!has(reachable(board, st, p), m.col, m.row)) return "Dahin kann er nicht laufen.";
+      p.col = m.col;
+      p.row = m.row;
+      st.actions -= 1;
+      if (p.kind === "soldier") {
+        // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
+        // mehrere -> der Spieler wählt, keiner -> fertig
+        const t = targets(board, st, p);
+        if (t.length === 1 && st.actions > 0) kill(st, p, t[0]);
+        else if (t.length > 1 && st.actions > 0) st.moved.push(p.id);
+        else st.used.push(p.id);
+      } else st.used.push(p.id);
+    } else if (m.a === "collect") {
+      const c = board.cell(m.col, m.row);
+      if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
+      inv[c.type] = (inv[c.type] || 0) + 1;
+      st.used.push(p.id);
+      st.actions -= 1;
+    } else if (m.a === "attack") {
+      const t = targets(board, st, p).find((x) => x.id === m.target);
+      if (!t) return "Da ist kein gegnerischer Dorfbewohner neben ihm.";
+      kill(st, p, t);
+    } else return "Unbekannte Aktion.";
+
     if (st.actions <= 0) startTurn(st, nextTurn(st, who));
     return null;
   }
 
   // ---------- Einbinden ----------
   window.LucaGame = {
+    // Regeln ohne Oberfläche (für Tests)
+    rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround },
     mount(root, ctx) {
       const board = window.LucaBoard.create(root);
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
@@ -201,22 +318,34 @@
       root.append(info, turnBar, hud);
 
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
-      let picked = null;    // ausgewählter eigener Dorfbewohner (id)
-      let buying = false;   // Feld für neuen Dorfbewohner wird gewählt
+      let picked = null;    // ausgewählte eigene Figur (id)
+      let placing = null;   // { a: "buy"|"build", kind } – Feld wird gerade gewählt
+      let seenNews = -1;  // -1: alte Meldungen beim Laden nicht zeigen
       const drawn = new Set();
+      const me = ctx.me.email;
 
       const nameOf = (email) => ctx.players.find((p) => p.email === email)?.name || email;
       const slotOf = (email) => SLOTS[st.players[email]?.slot ?? 0];
       const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
-      const myTurn = () => !!st && st.turn === ctx.me.email;
-      const canAct = () => myTurn() && st.actions > 0;
-      const isUsed = (id) => !!st && st.used.includes(id);
+      const myTurn = () => !!st && st.turn === me;
+      const pickedPiece = () => (picked && st?.pieces.find((x) => x.id === picked)) || null;
+
+      function placeCells() {
+        if (!placing) return [];
+        if (placing.a === "buy") return spawnCells(board, st, me, placing.kind);
+        const v = pickedPiece();
+        return v ? freeAround(board, st, v) : [];
+      }
 
       function clearPick() {
         picked = null;
-        buying = false;
+        placing = null;
         board.select(null);
       }
+
+      const button = (cls, label, cost, ok, lock) =>
+        `<button class="lg-btn ${cls}${placing && cls.split(" ")[1] === placing.kind ? " lg-on" : ""}" ${ok ? "" : "disabled"}${lock ? ` title="${esc(lock)}"` : ""}>`
+        + `${lock ? "🔒 " : ""}${label}${cost ? ` <small>${costText(cost)}</small>` : ""}</button>`;
 
       function render() {
         for (const id of drawn) board.remove(id);
@@ -226,62 +355,99 @@
           hud.innerHTML = "";
           return;
         }
+        // Namen für Meldungen (der Host kennt sie aus der Lobby)
+        if (ctx.isHost) st.names = Object.fromEntries(ctx.players.map((p) => [p.email, p.name]));
+        if (seenNews < 0) seenNews = st.news?.n || 0;
+        else if (st.news?.n > seenNews) {
+          if (seenNews >= 0) info.textContent = st.news.text;
+          seenNews = st.news.n;
+        }
+
+        const mine = myTurn();
+        // Auswahl nur halten, solange sie gilt
+        const pp = pickedPiece();
+        if (!mine || !pp || pp.owner !== me) picked = null;
+        if (!mine) placing = null;
+        if (placing?.a === "build" && !picked) placing = null;
+
         for (const p of st.pieces) {
           const g = board.place(board.cell(p.col, p.row), ART[p.kind](slotOf(p.owner)), p.id);
-          const used = p.kind === "villager" && p.owner === st.turn && isUsed(p.id);
+          const used = isUnit(p) && p.owner === st.turn && st.used.includes(p.id);
           if (used) g.classList.add("lg-used");
           g.insertAdjacentHTML("afterbegin", `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${used ? " (in diesem Zug schon dran)" : ""}</title>`);
           drawn.add(p.id);
         }
-        const mine = myTurn();
+
         const slot = st.turn ? slotOf(st.turn) : null;
         turnBar.classList.toggle("lg-mine", mine);
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
-        const left = `<span class="lg-actions">${"●".repeat(st.actions)}<i>${"●".repeat(ACTIONS - st.actions)}</i> ${st.actions}/${ACTIONS} Aktionen</span>`;
+        const left = `<span class="lg-actions">${"●".repeat(Math.max(0, st.actions))}<i>${"●".repeat(ACTIONS - Math.max(0, st.actions))}</i> ${st.actions}/${ACTIONS} Aktionen</span>`;
         const head = !st.turn ? "" : mine
           ? `<b>Du bist am Zug</b> ${left}`
           : `<b>${esc(nameOf(st.turn))}</b> ist am Zug ${left}`;
         const chips = st.order.map((e) => {
           const s = slotOf(e);
-          const me = e === ctx.me.email ? " (du)" : "";
-          return `<span class="lg-chip${e === st.turn ? " lg-now" : ""}" style="--c:${s.color}">${esc(nameOf(e))}${me}</span>`;
+          const you = e === me ? " (du)" : "";
+          return `<span class="lg-chip${e === st.turn ? " lg-now" : ""}" style="--c:${s.color}" title="${AGES[st.players[e].age || 0]}">${esc(nameOf(e))}${you}</span>`;
         }).join("");
         turnBar.innerHTML = `<div class="lg-turn-head">${head}<span class="lg-round">Runde ${st.round}</span></div>`
           + `<div class="lg-chips">${chips}</div>`;
 
         // Inventar und Knöpfe unten
-        const inv = st.inv[ctx.me.email] || {};
+        const inv = st.inv[me] || {};
+        const age = st.players[me]?.age || 0;
         const items = RES.map((r) => `<span class="lg-res${inv[r] ? "" : " lg-zero"}" title="${RES_NAME[r]}">`
           + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg><b>${inv[r] || 0}</b><small>${RES_NAME[r]}</small></span>`).join("");
-        const afford = canAfford(inv, BUY_COST);
-        hud.innerHTML = `<div class="lg-inv">${items}</div>`
-          + `<div class="lg-btns">`
-          + `<button class="lg-btn lg-buy${buying ? " lg-on" : ""}" ${canAct() && afford ? "" : "disabled"} title="Neuer Dorfbewohner an deiner Hütte">+ Dorfbewohner <small>1 Fleisch</small></button>`
-          + `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>Zug beenden</button>`
-          + `</div>`;
-        hud.querySelector(".lg-buy").onclick = startBuy;
+        const bLock = (k) => (st.players[me] ? buildable(st, me, k) : "");
+        const uLock = (k) => (st.players[me] ? buyable(st, me, k) : "");
+        const ok = (cost, lock) => mine && !lock && canAfford(inv, cost);
+        const btns = [];
+        if (!st.pieces.some((p) => p.owner === me && p.kind === "village"))
+          btns.push(button("lg-build village", "Dorf bauen", BUILDINGS.village.cost, ok(BUILDINGS.village.cost, bLock("village"))));
+        btns.push(button("lg-build barracks", "Kaserne bauen", BUILDINGS.barracks.cost, ok(BUILDINGS.barracks.cost, bLock("barracks")), age < 1 ? bLock("barracks") : ""));
+        btns.push(button("lg-buy villager", "+ Dorfbewohner", UNITS.villager.cost, ok(UNITS.villager.cost, uLock("villager"))));
+        btns.push(button("lg-buy soldier", "+ Fußsoldat", UNITS.soldier.cost, ok(UNITS.soldier.cost, uLock("soldier")), uLock("soldier")));
+        btns.push(`<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>Zug beenden</button>`);
+        hud.innerHTML = `<div class="lg-age">${AGES[age]}</div><div class="lg-inv">${items}</div><div class="lg-btns">${btns.join("")}</div>`;
+        hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
+        hud.querySelectorAll(".lg-buy").forEach((b) => { b.onclick = () => startPlace("buy", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
 
-        // Hervorhebungen nur halten, solange sie noch gelten
-        const p = picked && st.pieces.find((x) => x.id === picked);
-        if (!canAct() || (picked && (!p || isUsed(p.id)))) picked = null;
-        if (!canAct() || !afford) buying = false;
-        board.highlight(picked ? reachable(board, st, p) : [], "lg-reach");
-        board.highlight(picked ? collectable(board, p) : [], "lg-collect");
-        board.highlight(buying ? spawnCells(board, st, ctx.me.email) : [], "lg-spawn");
-        if (!picked && !buying && board.selected && pieceAt(st, board.selected.col, board.selected.row)?.owner === ctx.me.email) board.select(null);
+        // Hervorhebungen
+        const p = pickedPiece();
+        const acts = mine && st.actions > 0;
+        board.select(placing?.a === "buy" ? null : p ? board.cell(p.col, p.row) : board.selected && pieceAt(st, board.selected.col, board.selected.row)?.owner === me ? null : board.selected);
+        board.highlight(p && acts && !placing ? reachable(board, st, p) : [], "lg-reach");
+        board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
+        board.highlight(p && acts && !placing ? targets(board, st, p).map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
+        board.highlight(placeCells(), "lg-spawn");
       }
 
-      function startBuy() {
-        if (!canAct()) return;
-        if (!canAfford(st.inv[ctx.me.email], BUY_COST)) { info.textContent = "Dafür brauchst du 1 Fleisch."; return; }
-        const free = spawnCells(board, st, ctx.me.email);
-        if (!free.length) { info.textContent = "Rund um deine Hütte ist kein Feld frei."; return; }
-        picked = null;
-        buying = !buying;
-        const hut = st.pieces.find((x) => x.kind === "hut" && x.owner === ctx.me.email);
-        board.select(buying ? board.cell(hut.col, hut.row) : null);
-        info.textContent = buying ? "Neuer Dorfbewohner: wähle ein grün markiertes Feld an deiner Hütte" : "";
+      function startPlace(a, kind) {
+        if (!myTurn()) return;
+        if (placing && placing.a === a && placing.kind === kind) { placing = null; render(); return; }
+        const inv = st.inv[me];
+        const cost = a === "buy" ? UNITS[kind].cost : BUILDINGS[kind].cost;
+        const lock = a === "buy" ? buyable(st, me, kind) : buildable(st, me, kind);
+        if (lock) { info.textContent = lock; return; }
+        if (!canAfford(inv, cost)) { info.textContent = `Dafür brauchst du ${costText(cost)}.`; return; }
+        if (a === "build" && pickedPiece()?.kind !== "villager") {
+          picked = null;
+          placing = { a, kind };
+          info.textContent = `${LABEL[kind]}: klick erst den Dorfbewohner an, der bauen soll`;
+          render();
+          return;
+        }
+        placing = { a, kind };
+        if (!placeCells().length) {
+          placing = null;
+          info.textContent = a === "buy" ? "Rundherum ist kein Feld frei." : "Neben diesem Dorfbewohner ist kein Feld frei.";
+          render();
+          return;
+        }
+        info.textContent = a === "buy"
+          ? `Neuer ${LABEL[kind]}: wähle ein grün markiertes Feld`
+          : `${LABEL[kind]}: wähle ein grün markiertes Feld neben dem Dorfbewohner`;
         render();
       }
 
@@ -323,12 +489,14 @@
         else render();
       });
 
-      // Aktion ausführen (Host) bzw. an den Host schicken
-      function send(move) {
-        clearPick();
+      // Aktion ausführen (Host) bzw. an den Host schicken.
+      // keep: Figur bleibt ausgewählt (Fußsoldat, der danach noch angreifen kann)
+      function send(move, keep = false) {
+        if (!keep) picked = null;
+        placing = null;
         info.textContent = "";
         if (ctx.isHost) {
-          const err = applyMove(board, st, ctx.me.email, move);
+          const err = applyMove(board, st, me, move);
           if (err) info.textContent = err;
           render();
           broadcast();
@@ -342,40 +510,55 @@
         if (!st) return;
         const p = pieceAt(st, c.col, c.row);
         const mine = myTurn();
+        const sel = pickedPiece();
 
-        // Feld für den gekauften Dorfbewohner?
-        if (buying && canAct()) {
-          if (has(spawnCells(board, st, ctx.me.email), c.col, c.row)) return send({ a: "buy", col: c.col, row: c.row });
-          if (!(p && p.kind === "hut" && p.owner === ctx.me.email)) { buying = false; }
-        }
-
-        // Ziel für den ausgewählten Dorfbewohner: laufen oder einsammeln
-        if (picked && canAct()) {
-          const me = st.pieces.find((x) => x.id === picked);
-          if (me && !p && has(reachable(board, st, me), c.col, c.row)) return send({ a: "walk", id: picked, col: c.col, row: c.row });
-          if (me && has(collectable(board, me), c.col, c.row)) return send({ a: "collect", id: picked, col: c.col, row: c.row });
+        if (mine) {
+          // Feld zum Bauen/Kaufen?
+          if (placing && has(placeCells(), c.col, c.row)) {
+            return placing.a === "buy"
+              ? send({ a: "buy", unit: placing.kind, col: c.col, row: c.row })
+              : send({ a: "build", kind: placing.kind, id: picked, col: c.col, row: c.row });
+          }
+          // Bauen: Dorfbewohner wählen, der bauen soll
+          if (placing?.a === "build" && p?.kind === "villager" && p.owner === me) {
+            picked = p.id;
+            return startPlace("build", placing.kind);
+          }
+          // Ausgewählte Figur: angreifen, laufen, einsammeln
+          if (sel && !placing && st.actions > 0) {
+            if (p && targets(board, st, sel).includes(p)) return send({ a: "attack", id: sel.id, target: p.id });
+            if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, sel.kind === "soldier");
+            if (has(collectable(board, st, sel), c.col, c.row)) return send({ a: "collect", id: sel.id, col: c.col, row: c.row });
+          }
         }
 
         // Nicht am Zug: eigene Figuren sind gesperrt
-        if (p && p.owner === ctx.me.email && !mine) {
+        if (p && p.owner === me && !mine) {
           clearPick();
           info.textContent = st.turn ? `${nameOf(st.turn)} ist am Zug – du kannst gerade nichts machen.` : "";
           render();
           return;
         }
 
-        // Eigene Hütte anklicken = Dorfbewohner kaufen
-        if (p && p.kind === "hut" && p.owner === ctx.me.email && mine) return startBuy();
-
-        // Eigenen Dorfbewohner anklicken = auswählen (nochmal = abwählen)
-        if (p && p.kind === "villager" && p.owner === ctx.me.email && mine && picked !== p.id) {
-          buying = false;
-          if (st.actions <= 0) info.textContent = "Du hast keine Aktionen mehr – beende deinen Zug.";
-          else if (isUsed(p.id)) info.textContent = "Dieser Dorfbewohner war in diesem Zug schon dran.";
-          else {
+        if (p && p.owner === me && mine) {
+          // Hütte/Dorf: Dorfbewohner kaufen, Kaserne: Fußsoldat ausbilden
+          if (p.kind === "hut" || p.kind === "village") { picked = null; return startPlace("buy", "villager"); }
+          if (p.kind === "barracks") { picked = null; return startPlace("buy", "soldier"); }
+          // Eigene Figur anklicken = auswählen (nochmal = abwählen)
+          placing = null;
+          if (picked === p.id) {
+            clearPick();
+            info.textContent = "";
+          } else {
             picked = p.id;
-            board.select(c);
-            info.textContent = "Dorfbewohner: blau = laufen, gold = einsammeln";
+            const done = st.used.includes(p.id);
+            info.textContent = st.actions <= 0 ? "Du hast keine Aktionen mehr – beende deinen Zug."
+              : p.kind === "soldier"
+                ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
+                  : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
+                  : "Fußsoldat: blau = laufen, rot = angreifen")
+                : done ? "Schon dran gewesen – er kann aber noch bauen (Knöpfe unten)"
+                : "Dorfbewohner: blau = laufen, gold = einsammeln, unten bauen";
           }
           render();
           return;
@@ -388,6 +571,7 @@
           : p ? `${LABEL[p.kind]} von ${nameOf(p.owner)}`
           : c.kind === "tile" ? NAMES[c.type] : KIND[c.kind];
         render();
+        board.select(same ? null : c);
       });
 
       if (ctx.isHost) hostInit();

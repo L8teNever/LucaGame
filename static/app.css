@@ -259,3 +259,5 @@ dialog input:focus { border-color: var(--accent); }
 .lg-btn.lg-buy { background: #16a34a; }
 .lg-btn.lg-buy.lg-on { box-shadow: 0 0 0 3px #bbf7d0; }
 .lg-btn:disabled { background: #d1d5db; color: #888; cursor: default; }
+.lg-board .lg-attack { fill: rgba(220, 38, 38, .3); stroke: #dc2626; stroke-width: 3; }
+.lg-age { font-weight: 700; font-size: 12px; color: #6b5a1e; background: #f6eecf; padding: 4px 8px; border-radius: 8px; }
