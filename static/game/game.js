@@ -71,6 +71,7 @@
 
   // ---------- Regeln ----------
   const ACTIONS = 5; // Aktionen pro Zug
+  const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
   const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen"];
   const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen" };
   const AGES = ["Hüttenzeitalter", "Dörferzeitalter"];
@@ -95,20 +96,30 @@
   const pay = (inv, cost) => { for (const [r, n] of Object.entries(cost)) inv[r] -= n; };
   const isUnit = (p) => p.kind === "villager" || p.kind === "soldier";
 
-  // Begehbar: nur leere Felder ohne Gebäude/Figur. Rohstoff-Plättchen, Markt
-  // und graue Felder sind gesperrt.
+  // Wüste: ein abgeerntetes Rohstoff-Plättchen. Man kann darüber laufen,
+  // aber dort nichts bauen oder hinstellen und nichts mehr einsammeln.
+  const isDesert = (st, c) => !!c && c.kind === "tile" && (st.desert || []).includes(`${c.col},${c.row}`);
+
+  // Begehbar: leere Felder und Wüste ohne Gebäude/Figur. Rohstoff-Plättchen,
+  // Markt und graue Felder sind gesperrt.
   function walkable(board, st, col, row) {
+    const c = board.cell(col, row);
+    return !!c && (c.kind === "empty" || isDesert(st, c)) && !pieceAt(st, col, row);
+  }
+  // Bebaubar: nur leere Felder ohne Gebäude/Figur (keine Wüste)
+  function placeable(board, st, col, row) {
     const c = board.cell(col, row);
     return !!c && c.kind === "empty" && !pieceAt(st, col, row);
   }
-  const freeAround = (board, st, p) =>
-    board.neighbors(board.cell(p.col, p.row)).filter((c) => walkable(board, st, c.col, c.row));
+  const around = (board, p, ok) => board.neighbors(board.cell(p.col, p.row)).filter(ok);
+  const freeAround = (board, st, p) => around(board, p, (c) => walkable(board, st, c.col, c.row));
+  const placeAround = (board, st, p) => around(board, p, (c) => placeable(board, st, c.col, c.row));
 
   // Was eine Figur in diesem Zug noch darf
   const canWalk = (st, p) => isUnit(p) && !st.used.includes(p.id) && !st.moved.includes(p.id);
   const reachable = (board, st, p) => (canWalk(st, p) ? freeAround(board, st, p) : []);
   const collectable = (board, st, p) =>
-    p.kind === "villager" && canWalk(st, p) ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile") : [];
+    p.kind === "villager" && canWalk(st, p) ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile" && !isDesert(st, c)) : [];
   // Gegnerische Dorfbewohner direkt neben einem Fußsoldaten
   function targets(board, st, p) {
     if (p.kind !== "soldier" || st.used.includes(p.id)) return [];
@@ -122,7 +133,7 @@
     const out = [];
     for (const b of st.pieces) {
       if (b.owner !== who || !UNITS[unit].from.includes(b.kind)) continue;
-      for (const c of freeAround(board, st, b)) if (!out.includes(c)) out.push(c);
+      for (const c of placeAround(board, st, b)) if (!out.includes(c)) out.push(c);
     }
     return out;
   }
@@ -147,6 +158,9 @@
     st.inv ??= {};
     st.nextId ??= 1;
     st.news ??= { n: 0, text: "" };
+    st.desert ??= [];
+    st.turnNo ??= 1;
+    st.stuck ??= null;
     for (const e of st.order) {
       st.players[e].age ??= 0;
       st.inv[e] ??= {};
@@ -158,6 +172,7 @@
 
   function startTurn(st, who) {
     st.turn = who;
+    st.turnNo = (st.turnNo || 0) + 1;
     st.actions = ACTIONS;
     st.used = [];
     st.moved = [];
@@ -186,7 +201,7 @@
       // Dorfbewohner direkt neben die Hütte, auf das freie Feld Richtung Mitte
       const mid = board.center(board.cell((COLS - 1) / 2, (ROWS - 1) / 2) || board.cell(12, 12));
       const spawn = board.neighbors(board.cell(hc, hr))
-        .filter((c) => walkable(board, st, c.col, c.row))
+        .filter((c) => placeable(board, st, c.col, c.row))
         .sort((a, b) => dist(board.center(a), mid) - dist(board.center(b), mid))[0];
       if (spawn) st.pieces.push({ id: `villager-${e}-0`, kind: "villager", owner: e, col: spawn.col, row: spawn.row });
     }
@@ -216,6 +231,21 @@
     st.used.push(soldier.id);
     st.actions -= 1;
     news(st, `${LABEL.soldier} von ${st.names?.[soldier.owner] || soldier.owner} hat einen ${LABEL.villager} von ${st.names?.[victim.owner] || victim.owner} getötet.`);
+  }
+
+  // Kann der Spieler in diesem Zug überhaupt noch etwas machen?
+  // (laufen, einsammeln, angreifen, kaufen oder bauen)
+  function canAct(board, st, who) {
+    if (!who || st.turn !== who || !st.players[who]) return false;
+    const inv = st.inv[who] || {};
+    const own = st.pieces.filter((p) => p.owner === who);
+    if (st.actions > 0 && own.some((p) => reachable(board, st, p).length || collectable(board, st, p).length || targets(board, st, p).length))
+      return true;
+    for (const [u, def] of Object.entries(UNITS))
+      if (!buyable(st, who, u) && canAfford(inv, def.cost) && spawnCells(board, st, who, u).length) return true;
+    for (const [k, def] of Object.entries(BUILDINGS))
+      if (!buildable(st, who, k) && canAfford(inv, def.cost) && own.some((p) => p.kind === "villager" && placeAround(board, st, p).length)) return true;
+    return false;
   }
 
   // Aktion prüfen und ausführen. Gibt eine Fehlermeldung oder null zurück.
@@ -258,7 +288,7 @@
       const why = buildable(st, who, m.kind);
       if (why) return why;
       if (!canAfford(inv, b.cost)) return `Dafür brauchst du ${costText(b.cost)}.`;
-      if (!has(freeAround(board, st, p), m.col, m.row)) return "Bauen geht nur direkt neben dem Dorfbewohner.";
+      if (!has(placeAround(board, st, p), m.col, m.row)) return "Bauen geht nur auf ein freies Feld direkt neben dem Dorfbewohner (nicht auf Wüste).";
       pay(inv, b.cost);
       st.pieces.push({ id: `${m.kind}-${who}-${st.nextId++}`, kind: m.kind, owner: who, col: m.col, row: m.row });
       if (b.unlocks && st.players[who].age < b.unlocks) {
@@ -289,6 +319,7 @@
       const c = board.cell(m.col, m.row);
       if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
       inv[c.type] = (inv[c.type] || 0) + 1;
+      st.desert.push(`${c.col},${c.row}`); // abgeerntet -> Wüste
       st.used.push(p.id);
       st.actions -= 1;
     } else if (m.a === "attack") {
@@ -304,7 +335,7 @@
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround },
+    rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround, placeAround, collectable, canAct },
     mount(root, ctx) {
       const board = window.LucaBoard.create(root);
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
@@ -321,6 +352,8 @@
       let picked = null;    // ausgewählte eigene Figur (id)
       let placing = null;   // { a: "buy"|"build", kind } – Feld wird gerade gewählt
       let seenNews = -1;  // -1: alte Meldungen beim Laden nicht zeigen
+      let stuckTimer = null, stuckKey = null; // Host: Timer fürs automatische Zugende
+      const deadlines = new Map(); // Zugnummer -> Zeitpunkt (lokale Uhr), wann der Zug endet
       const drawn = new Set();
       const me = ctx.me.email;
 
@@ -334,7 +367,7 @@
         if (!placing) return [];
         if (placing.a === "buy") return spawnCells(board, st, me, placing.kind);
         const v = pickedPiece();
-        return v ? freeAround(board, st, v) : [];
+        return v ? placeAround(board, st, v) : [];
       }
 
       function clearPick() {
@@ -363,6 +396,9 @@
           seenNews = st.news.n;
         }
 
+        // Abgeerntete Plättchen als Wüste zeichnen
+        for (const c of board.cells.values()) if (c.kind === "tile") board.retile(c, isDesert(st, c) ? "wueste" : null);
+
         const mine = myTurn();
         // Auswahl nur halten, solange sie gilt
         const pp = pickedPiece();
@@ -390,8 +426,12 @@
           const you = e === me ? " (du)" : "";
           return `<span class="lg-chip${e === st.turn ? " lg-now" : ""}" style="--c:${s.color}" title="${AGES[st.players[e].age || 0]}">${esc(nameOf(e))}${you}</span>`;
         }).join("");
+        const stuck = st.turn && st.stuck === st.turnNo;
+        if (stuck && !deadlines.has(st.stuck)) deadlines.set(st.stuck, Date.now() + AUTO_END * 1000);
         turnBar.innerHTML = `<div class="lg-turn-head">${head}<span class="lg-round">Runde ${st.round}</span></div>`
+          + (stuck ? `<div class="lg-auto">${mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></div>` : "")
           + `<div class="lg-chips">${chips}</div>`;
+        tick();
 
         // Inventar und Knöpfe unten
         const inv = st.inv[me] || {};
@@ -421,6 +461,38 @@
         board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
         board.highlight(p && acts && !placing ? targets(board, st, p).map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
         board.highlight(placeCells(), "lg-spawn");
+      }
+
+      // Countdown in der Zuganzeige weiterzählen
+      function tick() {
+        const el = turnBar.querySelector(".lg-count");
+        if (!el || !st) return;
+        const left = Math.max(0, Math.ceil(((deadlines.get(st.stuck) || Date.now()) - Date.now()) / 1000));
+        el.textContent = `${left} s`;
+      }
+      const ticker = setInterval(tick, 250);
+
+      // Host: Kann der Spieler am Zug nichts mehr machen, endet sein Zug nach AUTO_END Sekunden.
+      function checkStuck() {
+        const stuck = !!st?.turn && !canAct(board, st, st.turn);
+        if (!stuck) {
+          st && (st.stuck = null);
+          clearTimeout(stuckTimer);
+          stuckTimer = stuckKey = null;
+          return;
+        }
+        if (st.stuck !== st.turnNo) st.stuck = st.turnNo;
+        if (stuckKey === st.stuck) return; // Timer läuft schon
+        clearTimeout(stuckTimer);
+        stuckKey = st.stuck;
+        const left = deadlines.has(stuckKey) ? Math.max(0, deadlines.get(stuckKey) - Date.now()) : AUTO_END * 1000;
+        stuckTimer = setTimeout(() => {
+          stuckTimer = stuckKey = null;
+          if (!st || st.stuck !== st.turnNo || canAct(board, st, st.turn)) return hostUpdate();
+          news(st, `Zug von ${nameOf(st.turn)} automatisch beendet – keine Aktion mehr möglich.`);
+          startTurn(st, nextTurn(st, st.turn));
+          hostUpdate();
+        }, left);
       }
 
       function startPlace(a, kind) {
@@ -453,13 +525,17 @@
 
       // Host: Stand an alle (oder einen) schicken
       const broadcast = (to) => ctx.send({ t: "state", state: st }, to);
+      function hostUpdate() {
+        checkStuck();
+        render();
+        broadcast();
+      }
 
       function hostInit() {
         if (!st) st = { players: {}, order: [], pieces: [], turn: null, round: 1 };
         normalize(st);
         syncPlayers(board, st, ctx.players);
-        render();
-        broadcast();
+        hostUpdate();
       }
 
       const offMsg = ctx.onMessage((data, from) => {
@@ -469,8 +545,7 @@
           else if (data.t === "move" && st) {
             const err = applyMove(board, st, from, data);
             if (err) ctx.send({ t: "error", message: err }, from);
-            render();
-            broadcast();
+            hostUpdate();
           } else if (data.t === "state" && !st) {
             // Host gewechselt: letzten Stand übernehmen
             st = data.state;
@@ -498,8 +573,7 @@
         if (ctx.isHost) {
           const err = applyMove(board, st, me, move);
           if (err) info.textContent = err;
-          render();
-          broadcast();
+          hostUpdate();
         } else {
           ctx.send({ t: "move", ...move }, ctx.host);
           render();
@@ -569,6 +643,7 @@
         board.select(same ? null : c);
         info.textContent = same ? ""
           : p ? `${LABEL[p.kind]} von ${nameOf(p.owner)}`
+          : isDesert(st, c) ? `Wüste (abgeerntet ${NAMES[c.type]}) – begehbar, nicht bebaubar`
           : c.kind === "tile" ? NAMES[c.type] : KIND[c.kind];
         render();
         board.select(same ? null : c);
@@ -583,6 +658,8 @@
       return () => {
         offMsg();
         offPlayers();
+        clearInterval(ticker);
+        clearTimeout(stuckTimer);
         board.destroy();
         info.remove();
         turnBar.remove();

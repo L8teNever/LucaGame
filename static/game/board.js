@@ -121,6 +121,14 @@
 
   // Bilder der Felder im Einheits-Sechseck (Radius 1), werden pro Feld skaliert.
   const TILE_ART = {
+    // Abgeerntetes Feld: Sand mit Dünen und Kaktus
+    wueste: {
+      base: "#ecd59a", edge: "#b8995a",
+      art: `<path d="M-1 .35 Q-.5 .05 0 .3 T1 .25 V1 H-1 Z" fill="#dcbf78"/>
+            <path d="M-1 .7 Q-.4 .45 .2 .68 T1 .62 V1 H-1 Z" fill="#cfae63"/>
+            <path d="M.38 .3 V-.38 M.38 -.05 Q.6 -.05 .6 -.28 M.38 .1 Q.18 .1 .18 -.12" stroke="#5c8a3a" stroke-width=".12" stroke-linecap="round" fill="none"/>
+            <path d="M-.55 -.35 q.1 -.06 .2 0 M-.2 -.5 q.1 -.06 .2 0" stroke="#c9a85e" stroke-width=".04" fill="none"/>`,
+    },
     weizen: {
       base: "#e2b93c", edge: "#a07e17",
       art: (() => {
@@ -216,7 +224,7 @@
     const tileEls = tiles()
       .map(({ col, row, type }) => {
         const [x, y] = center(col, row);
-        return `<use class="lg-tile" href="#lg-tile-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${R * 0.93})"><title>${NAMES[type]}</title></use>`;
+        return `<use class="lg-tile" data-key="${col},${row}" href="#lg-tile-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${R * 0.93})"><title>${NAMES[type]}</title></use>`;
       })
       .join("");
 
@@ -255,7 +263,7 @@
     const cell = (col, row) => cells.get(keyOf(col, row)) || null;
     const $ = (sel) => svg.querySelector(sel);
     const layers = {
-      highlight: $(".lg-layer-highlight"), pieces: $(".lg-layer-pieces"), overlay: $(".lg-layer-overlay"),
+      tiles: $(".lg-layer-tiles"), highlight: $(".lg-layer-highlight"), pieces: $(".lg-layer-pieces"), overlay: $(".lg-layer-overlay"),
     };
     const hoverEl = $(".lg-hover"), selEl = $(".lg-selected");
     const listeners = { click: [], hover: [], context: [] };
@@ -422,6 +430,15 @@
         return g;
       },
       remove(id) { pieces.get(id)?.remove(); pieces.delete(id); },
+      // Bild eines Rohstoff-Felds tauschen (z. B. "wueste"), null = Original
+      retile(c, type) {
+        const el = layers.tiles?.querySelector(`[data-key="${c.col},${c.row}"]`);
+        if (!el) return;
+        const t = type || c.type;
+        if (el.getAttribute("href") !== `#lg-tile-${t}`) el.setAttribute("href", `#lg-tile-${t}`);
+        const title = el.querySelector("title");
+        if (title) title.textContent = type === "wueste" ? "Wüste (abgeerntet)" : NAMES[c.type];
+      },
       destroy() {
         ro.disconnect();
         svg.removeEventListener("wheel", onWheel);
