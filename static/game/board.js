@@ -8,7 +8,7 @@
   // ---------- Aufbau ----------
   const R = 20;                    // Radius eines Feldes (Mitte -> Ecke)
   const H = Math.sqrt(3) * R;      // Höhe eines Feldes
-  const COLS = 33;
+  const COLS = 25;
   const ROWS = 25;
 
   // Spalten mit geradem Index liegen ein halbes Feld tiefer.
@@ -21,10 +21,10 @@
     lehm: "Lehm", stein: "Steinmine", eisen: "Eisenmine",
   };
 
-  // Je Reihe 5 Felder links und 5 rechts, waagerecht alle 3 Spalten.
-  // Durch das versetzte Raster liegen sie dabei abwechselnd ein halbes Feld höher.
-  const LEFT_COLS = [2, 5, 8, 11, 14];
-  const RIGHT_COLS = [18, 21, 24, 27, 30];
+  // Je Reihe 5 Felder links und 5 rechts, dazwischen je ein leeres Feld.
+  // In der Mitte bleiben 3 Spalten frei für den Markt.
+  const LEFT_COLS = [2, 4, 6, 8, 10];
+  const RIGHT_COLS = [14, 16, 18, 20, 22];
   const LAYOUT = [
     // Rasterzeile, links, rechts (Kürzel durch Leerzeichen getrennt)
     [2, "S H L E L", "S St H S W"],
@@ -40,8 +40,8 @@
   ];
 
   // Mitte: 3 Spalten Markt zwischen links und rechts
-  const RED = [[15, 12], [15, 13], [16, 11], [16, 12], [16, 13], [17, 12], [17, 13]];
-  const MARKS = [[0, 0], [32, 24], [8, 12], [24, 12]];      // graue Felder
+  const RED = [[11, 12], [11, 13], [12, 11], [12, 12], [12, 13], [13, 12], [13, 13]];
+  const MARKS = [[0, 0], [24, 24], [6, 12], [18, 12]];      // graue Felder
 
   function tiles() {
     const out = [];
