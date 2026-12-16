@@ -9,7 +9,8 @@ RUN mkdir src && echo "fn main() {}" > src/main.rs \
     && rm -rf src target/release/deps/lucagame* target/release/lucagame*
 
 COPY src ./src
-RUN cargo build --release
+# touch: sonst haelt Cargo den Platzhalter-Build fuer aktuell (Quelldateien aelter)
+RUN touch src/main.rs && cargo build --release
 
 # --- Laufzeit ---
 FROM debian:bookworm-slim
