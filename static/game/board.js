@@ -1,7 +1,21 @@
 // Spielfeld: Sechseck-Raster (flache Sechsecke, jede zweite Spalte um ein
-// halbes Feld versetzt) mit den Rohstoff-Feldern. Nur Anzeige + Zoom per Mausrad.
+// halbes Feld versetzt) mit den Rohstoff-Feldern, Zoom, Verschieben und Klicks.
 //
-// Nutzung: const board = LucaBoard.create(root); ... board.destroy();
+// Nutzung:
+//   const board = LucaBoard.create(root);
+//   board.on("click", (cell, e) => ...)   // Feld angeklickt (linke Taste, ohne Ziehen)
+//   board.on("hover", (cell|null) => ...) // Maus über anderem Feld
+//   board.on("context", (cell, e) => ...) // Rechtsklick auf Feld
+//   board.cell(col, row)                  // Feld-Objekt { col, row, key, kind, type }
+//   board.select(cell|null)               // Feld markieren
+//   board.highlight(cells, cls)           // mehrere Felder einfärben (cls = CSS-Klasse)
+//   board.place(cell, svgString, id?)     // Figur/Gebäude auf ein Feld setzen
+//   board.layer("pieces")                 // SVG-Gruppe für eigene Elemente
+//   board.destroy();
+//
+// Felder ("cell"): kind = "tile" (Rohstoff, type = weizen/holz/...), "market",
+// "mark" (graue Felder) oder "empty". Der Spielzustand pro Feld kann in
+// cell.data abgelegt werden.
 (() => {
   const SVG = "http://www.w3.org/2000/svg";
 
@@ -50,6 +64,45 @@
       right.split(" ").forEach((t, i) => out.push({ col: RIGHT_COLS[i], row, type: TYPES[t] }));
     }
     return out;
+  }
+
+  // Alle Felder des Rasters als Objekte, Schlüssel "col,row"
+  const keyOf = (col, row) => `${col},${row}`;
+  function buildCells() {
+    const cells = new Map();
+    for (let c = 0; c < COLS; c++)
+      for (let r = 0; r < ROWS; r++)
+        cells.set(keyOf(c, r), { col: c, row: r, key: keyOf(c, r), kind: "empty", type: null, data: {} });
+    for (const [c, r] of RED) cells.get(keyOf(c, r)).kind = "market";
+    for (const [c, r] of MARKS) cells.get(keyOf(c, r)).kind = "mark";
+    for (const t of tiles()) Object.assign(cells.get(keyOf(t.col, t.row)), { kind: "tile", type: t.type });
+    return cells;
+  }
+
+  // Nachbarn eines Feldes (6 Richtungen, versetzte Spalten)
+  function neighbors(col, row) {
+    const down = col % 2 === 0; // gerade Spalten liegen ein halbes Feld tiefer
+    const d = down ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
+                   : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
+    return d.map(([dc, dr]) => [col + dc, row + dr])
+      .filter(([c, r]) => c >= 0 && r >= 0 && c < COLS && r < ROWS);
+  }
+
+  // Welt-Koordinate -> Feld (nächster Mittelpunkt = richtiges Sechseck)
+  function cellAt(x, y) {
+    const c0 = Math.round(x / (1.5 * R));
+    let best = null, bestD = Infinity;
+    for (let c = c0 - 1; c <= c0 + 1; c++) {
+      if (c < 0 || c >= COLS) continue;
+      const r0 = Math.round((y - (c % 2 === 0 ? H / 2 : 0)) / H);
+      for (let r = r0 - 1; r <= r0 + 1; r++) {
+        if (r < 0 || r >= ROWS) continue;
+        const [cx, cy] = center(c, r);
+        const d = (cx - x) ** 2 + (cy - y) ** 2;
+        if (d < bestD) { bestD = d; best = [c, r]; }
+      }
+    }
+    return best && bestD <= R * R ? best : null;
   }
 
   // ---------- Zeichnen ----------
@@ -163,7 +216,7 @@
     const tileEls = tiles()
       .map(({ col, row, type }) => {
         const [x, y] = center(col, row);
-        return `<use href="#lg-tile-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${R * 0.93})"><title>${NAMES[type]}</title></use>`;
+        return `<use class="lg-tile" href="#lg-tile-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${R * 0.93})"><title>${NAMES[type]}</title></use>`;
       })
       .join("");
 
@@ -171,7 +224,12 @@
       <path d="${grid}" fill="#fff" stroke="#c9cdd3" stroke-width="1" vector-effect="non-scaling-stroke"/>
       ${solid(MARKS, "#cfd6de", "#b3bcc7")}
       ${solid(RED, "#ff3b3b", "#e02a2a")}
-      <g>${tileEls}</g>`;
+      <g class="lg-layer-tiles">${tileEls}</g>
+      <g class="lg-layer-highlight"></g>
+      <g class="lg-layer-pieces"></g>
+      <polygon class="lg-hover" points="${hexPoints(0, 0, R)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      <polygon class="lg-selected" points="${hexPoints(0, 0, R)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      <g class="lg-layer-overlay"></g>`;
   }
 
   // Ausmaße inkl. Rand
@@ -193,6 +251,22 @@
     hint.className = "lg-zoom-hint";
     root.append(svg, hint);
 
+    const cells = buildCells();
+    const cell = (col, row) => cells.get(keyOf(col, row)) || null;
+    const $ = (sel) => svg.querySelector(sel);
+    const layers = {
+      highlight: $(".lg-layer-highlight"), pieces: $(".lg-layer-pieces"), overlay: $(".lg-layer-overlay"),
+    };
+    const hoverEl = $(".lg-hover"), selEl = $(".lg-selected");
+    const listeners = { click: [], hover: [], context: [] };
+    const emit = (type, ...a) => listeners[type].forEach((cb) => { try { cb(...a); } catch (err) { console.error(err); } });
+    const moveTo = (el, c) => {
+      if (!c) return el.setAttribute("visibility", "hidden");
+      const [x, y] = center(c.col, c.row);
+      el.setAttribute("transform", `translate(${x} ${y})`);
+      el.setAttribute("visibility", "visible");
+    };
+
     const MAX_ZOOM = 6;
     let W = 1, Hpx = 1, fit = 1;
     const view = { cx: BOUNDS.x + BOUNDS.w / 2, cy: BOUNDS.y + BOUNDS.h / 2, scale: 1 };
@@ -211,7 +285,7 @@
       clamp();
       const vw = W / view.scale, vh = Hpx / view.scale;
       svg.setAttribute("viewBox", `${view.cx - vw / 2} ${view.cy - vh / 2} ${vw} ${vh}`);
-      hint.textContent = `${Math.round((view.scale / fit) * 100)} % · Mausrad zum Zoomen`;
+      hint.textContent = `${Math.round((view.scale / fit) * 100)} % · Mausrad zum Zoomen, ziehen zum Verschieben, klicken zum Auswählen`;
     }
 
     function resize() {
@@ -238,16 +312,127 @@
       apply();
     }
 
+    // Bildschirm -> Welt -> Feld
+    function cellFromEvent(e) {
+      const rect = svg.getBoundingClientRect();
+      const x = view.cx + (e.clientX - rect.left - W / 2) / view.scale;
+      const y = view.cy + (e.clientY - rect.top - Hpx / 2) / view.scale;
+      const cr = cellAt(x, y);
+      return cr ? cell(cr[0], cr[1]) : null;
+    }
+
+    let hovered = null;
+    function setHover(c) {
+      if (c === hovered) return;
+      hovered = c;
+      moveTo(hoverEl, c);
+      emit("hover", c);
+    }
+
+    // Linke Taste: kurz klicken = Feld anklicken, gedrückt ziehen = verschieben.
+    // Mittlere Taste: immer verschieben. Erst ab ein paar Pixeln gilt es als Ziehen.
+    const DRAG_PX = 5;
+    let drag = null;
+    function onDown(e) {
+      if (e.button !== 0 && e.button !== 1) return;
+      e.preventDefault(); // verhindert Auto-Scroll bei der mittleren Taste
+      drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: e.button === 1 };
+      svg.setPointerCapture(e.pointerId);
+      if (drag.moved) svg.classList.add("dragging");
+    }
+    function onMove(e) {
+      if (!drag || e.pointerId !== drag.id) {
+        if (e.pointerType === "mouse") setHover(cellFromEvent(e));
+        return;
+      }
+      if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_PX) return;
+      if (!drag.moved) { drag.moved = true; svg.classList.add("dragging"); setHover(null); }
+      view.cx -= (e.clientX - drag.x) / view.scale;
+      view.cy -= (e.clientY - drag.y) / view.scale;
+      drag.x = e.clientX; drag.y = e.clientY;
+      apply();
+    }
+    function onUp(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasClick = e.type === "pointerup" && drag.button === 0 && !drag.moved;
+      drag = null;
+      svg.classList.remove("dragging");
+      const c = cellFromEvent(e);
+      if (e.pointerType === "mouse") setHover(c);
+      if (wasClick && c) emit("click", c, e);
+    }
+    const onLeave = () => { if (!drag) setHover(null); };
+    function onContext(e) {
+      e.preventDefault();
+      const c = cellFromEvent(e);
+      if (c) emit("context", c, e);
+    }
+    const noAuto = (e) => { if (e.button === 1) e.preventDefault(); };
+
     svg.addEventListener("wheel", onWheel, { passive: false });
+    svg.addEventListener("pointerdown", onDown);
+    svg.addEventListener("pointermove", onMove);
+    svg.addEventListener("pointerup", onUp);
+    svg.addEventListener("pointercancel", onUp);
+    svg.addEventListener("pointerleave", onLeave);
+    svg.addEventListener("contextmenu", onContext);
+    svg.addEventListener("mousedown", noAuto);
+    svg.addEventListener("auxclick", noAuto);
     const ro = new ResizeObserver(resize);
     ro.observe(root);
     resize();
 
+    const pieces = new Map();
+    let selected = null;
+
     return {
       svg,
+      cells,
+      cell,
+      neighbors: (c) => neighbors(c.col, c.row).map(([cc, rr]) => cell(cc, rr)),
+      center: (c) => center(c.col, c.row),
+      layer: (name) => layers[name],
+      on(type, cb) {
+        listeners[type].push(cb);
+        return () => { listeners[type] = listeners[type].filter((f) => f !== cb); };
+      },
+      get selected() { return selected; },
+      select(c) { selected = c || null; moveTo(selEl, selected); },
+      // Felder mit einer CSS-Klasse einfärben; ohne cells werden die der Klasse entfernt
+      highlight(list, cls = "lg-hl") {
+        layers.highlight.querySelectorAll(`.${cls}`).forEach((el) => el.remove());
+        for (const c of list || []) {
+          const p = document.createElementNS(SVG, "polygon");
+          p.setAttribute("class", cls);
+          p.setAttribute("points", hexPoints(...center(c.col, c.row), R));
+          p.setAttribute("vector-effect", "non-scaling-stroke");
+          layers.highlight.append(p);
+        }
+      },
+      // Element (SVG-Markup, im Feld-Mittelpunkt bei 0,0 gezeichnet, Radius ~R) aufs Feld setzen
+      place(c, markup, id = c.key) {
+        pieces.get(id)?.remove();
+        const g = document.createElementNS(SVG, "g");
+        g.setAttribute("class", "lg-piece");
+        g.dataset.id = id;
+        g.setAttribute("transform", `translate(${center(c.col, c.row).join(" ")})`);
+        g.innerHTML = markup;
+        layers.pieces.append(g);
+        pieces.set(id, g);
+        return g;
+      },
+      remove(id) { pieces.get(id)?.remove(); pieces.delete(id); },
       destroy() {
         ro.disconnect();
         svg.removeEventListener("wheel", onWheel);
+        svg.removeEventListener("pointerdown", onDown);
+        svg.removeEventListener("pointermove", onMove);
+        svg.removeEventListener("pointerup", onUp);
+        svg.removeEventListener("pointercancel", onUp);
+        svg.removeEventListener("pointerleave", onLeave);
+        svg.removeEventListener("contextmenu", onContext);
+        svg.removeEventListener("mousedown", noAuto);
+        svg.removeEventListener("auxclick", noAuto);
         root.classList.remove("lg-board-root");
         svg.remove();
         hint.remove();
@@ -255,5 +440,5 @@
     };
   }
 
-  window.LucaBoard = { create, center, COLS, ROWS, R, NAMES };
+  window.LucaBoard = { create, center, cellAt, neighbors, COLS, ROWS, R, NAMES };
 })();
