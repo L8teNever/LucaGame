@@ -679,9 +679,24 @@
         checkStuck();
         render();
         broadcast();
+        ctx.save?.(st); // auf dem Server sichern: Neuladen/Neustart macht hier weiter
+      }
+
+      // Beim Start holt der Host den gesicherten Stand vom Server (z. B. nach dem Neuladen)
+      let loading = false;
+      async function hostStart() {
+        if (!st && ctx.load) {
+          loading = true;
+          const saved = await ctx.load().catch(() => null);
+          loading = false;
+          if (!alive) return;
+          if (saved && !st) st = saved;
+        }
+        hostInit();
       }
 
       function hostInit() {
+        if (loading) return;
         if (!st) st = { players: {}, order: [], pieces: [], turn: null, round: 1 };
         normalize(st);
         syncPlayers(board, st, ctx.players);
@@ -691,7 +706,7 @@
       const offMsg = ctx.onMessage((data, from) => {
         if (!data || typeof data !== "object") return;
         if (ctx.isHost) {
-          if (data.t === "hello") broadcast(from);
+          if (data.t === "hello") { if (st) broadcast(from); } // sonst kommt der Stand nach dem Laden
           else if (data.t === "move" && st) {
             const err = applyMove(board, st, from, data);
             if (err) ctx.send({ t: "error", message: err }, from);
@@ -701,7 +716,7 @@
             st = data.state;
             hostInit();
           }
-        } else if (data.t === "state" && from === ctx.host) {
+        } else if (data.t === "state" && data.state && from === ctx.host) {
           st = normalize(data.state);
           render();
         } else if (data.t === "error") {
@@ -710,7 +725,7 @@
       });
 
       const offPlayers = ctx.onPlayers(() => {
-        if (ctx.isHost) hostInit();
+        if (ctx.isHost) (st ? hostInit() : hostStart());
         else render();
       });
 
@@ -828,13 +843,15 @@
         board.select(same ? null : c);
       });
 
-      if (ctx.isHost) hostInit();
+      let alive = true;
+      if (ctx.isHost) hostStart();
       else {
         render();
         ctx.send({ t: "hello" }, ctx.host);
       }
 
       return () => {
+        alive = false;
         offMsg();
         offPlayers();
         clearInterval(ticker);

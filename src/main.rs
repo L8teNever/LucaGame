@@ -23,6 +23,7 @@ use crate::{auth::Auth, db::Db, hub::Hub};
 
 /// So lange darf jemand offline sein (Reload, kurzer Netzausfall), bevor er seine Lobby verlaesst.
 const OFFLINE_GRACE: Duration = Duration::from_secs(45);
+const RESTART_GRACE: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Clone)]
 struct AppState {
@@ -64,6 +65,18 @@ async fn main() -> anyhow::Result<()> {
     }
     let state = AppState { auth: Arc::new(Auth::from_env()), hub: Arc::new(Hub::new(db, min_players)?) };
 
+    // Nach einem Neustart (z. B. Update) haben alle Spieler etwas Zeit, wieder reinzukommen.
+    // Wer dann noch offline ist, verlaesst sein Spiel wie sonst auch.
+    {
+        let hub = state.hub.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(RESTART_GRACE).await;
+            for email in hub.lobby_members() {
+                hub.offline_timeout(&email);
+            }
+        });
+    }
+
     // index.html mit Versionsnummer an den Skripten ausliefern: Cloudflare cacht .js/.css,
     // mit ?v=<Startzeit> holt jeder Browser nach einem Update die neuen Dateien.
     let version = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs().to_string();
@@ -77,7 +90,9 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/", index_route.clone())
-        .route("/index.html", index_route)
+        .route("/index.html", index_route.clone())
+        // Direktlink auf ein laufendes Spiel: /spiel/<id>
+        .route("/spiel/{id}", index_route)
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/me", get(api_me))
         .route("/ws", get(ws_handler))

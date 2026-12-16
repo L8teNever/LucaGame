@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::db::{now, Db};
+use crate::db::{now, Db, GameRow};
 
 // ---------- Protokoll ----------
 
@@ -33,6 +33,10 @@ pub enum ClientMsg {
     /// Freie Nachricht fuer das spaetere Spiel; geht an alle anderen Mitspieler
     /// oder nur an `to`.
     GameMsg { data: Value, to: Option<String> },
+    /// Host sichert den aktuellen Spielstand auf dem Server.
+    SaveState { state: Value },
+    /// Gesicherten Spielstand anfordern (z. B. nach dem Neuladen der Seite).
+    LoadState,
 }
 
 #[derive(Serialize)]
@@ -43,6 +47,7 @@ pub enum ServerMsg {
     Lobby { lobby: Option<LobbyView> },
     Invites { invites: Vec<InviteView> },
     GameMsg { from: String, data: Value },
+    GameState { game_id: Option<String>, state: Option<Value> },
     Info { message: String },
     Error { message: String },
 }
@@ -64,6 +69,8 @@ pub struct LobbyView {
     pub host: String,
     /// "waiting" | "running"
     pub status: &'static str,
+    /// Eindeutige ID des laufenden Spiels (steht in der URL)
+    pub game_id: Option<String>,
     pub members: Vec<UserView>,
     pub invited: Vec<UserView>,
 }
@@ -95,6 +102,9 @@ struct Lobby {
     /// eingeladene Mail -> wer eingeladen hat
     invited_by: HashMap<String, String>,
     status: Status,
+    game_id: Option<String>,
+    /// Letzter vom Host gesicherter Spielstand
+    state: Option<Value>,
 }
 
 struct UserRec {
@@ -118,6 +128,8 @@ struct Inner {
 
 /// Mehr Spieler passen nicht aufs Feld (eine Ecke pro Spieler).
 pub const MAX_PLAYERS: usize = 4;
+/// Groesster Spielstand, den der Server sichert
+const MAX_STATE_BYTES: usize = 512 * 1024;
 
 pub struct Hub {
     inner: Mutex<Inner>,
@@ -131,7 +143,62 @@ impl Hub {
         for u in db.all_users()? {
             inner.users.insert(u.email, UserRec { name: u.name, last_seen: u.last_seen });
         }
+        // Laufende Spiele nach einem Neustart wiederherstellen
+        for row in db.all_games()? {
+            let members: Vec<String> = row
+                .members
+                .into_iter()
+                .filter(|m| !inner.user_lobby.contains_key(m))
+                .collect();
+            if members.is_empty() {
+                let _ = db.delete_game(&row.lobby_id);
+                continue;
+            }
+            let host = if members.contains(&row.host) { row.host } else { members[0].clone() };
+            for m in &members {
+                inner.user_lobby.insert(m.clone(), row.lobby_id.clone());
+            }
+            tracing::info!("Spiel {} wiederhergestellt ({} Spieler)", row.game_id, members.len());
+            inner.lobbies.insert(
+                row.lobby_id.clone(),
+                Lobby {
+                    id: row.lobby_id,
+                    name: row.name,
+                    host,
+                    members,
+                    invited: vec![],
+                    invited_by: HashMap::new(),
+                    status: Status::Running,
+                    game_id: Some(row.game_id),
+                    state: row.state.and_then(|s| serde_json::from_str(&s).ok()),
+                },
+            );
+        }
         Ok(Self { inner: Mutex::new(inner), db, min_players })
+    }
+
+    /// Alle Spieler aus wiederhergestellten Spielen (fuer die Schonfrist nach dem Start).
+    pub fn lobby_members(&self) -> Vec<String> {
+        let g = self.inner.lock().unwrap();
+        g.user_lobby.keys().cloned().collect()
+    }
+
+    /// Laufendes Spiel der Lobby sichern bzw. aus der Sicherung loeschen.
+    fn persist(&self, g: &Inner, lid: &str) {
+        let res = match g.lobbies.get(lid) {
+            Some(l) if l.status == Status::Running => self.db.save_game(&GameRow {
+                lobby_id: l.id.clone(),
+                game_id: l.game_id.clone().unwrap_or_default(),
+                name: l.name.clone(),
+                host: l.host.clone(),
+                members: l.members.clone(),
+                state: l.state.as_ref().map(|v| v.to_string()),
+            }),
+            _ => self.db.delete_game(lid),
+        };
+        if let Err(e) = res {
+            tracing::error!("Spiel {lid} nicht gesichert: {e}");
+        }
     }
 
     /// Nutzer anlegen bzw. "zuletzt gesehen" aktualisieren.
@@ -201,8 +268,9 @@ impl Hub {
         if is_online(&g, email) {
             return;
         }
-        if g.user_lobby.contains_key(email) {
+        if let Some(lid) = g.user_lobby.get(email).cloned() {
             leave_lobby(&mut g, email, Some("war zu lange offline"));
+            self.persist(&g, &lid);
         }
     }
 
@@ -210,8 +278,26 @@ impl Hub {
 
     pub fn handle(&self, email: &str, conn: u64, msg: ClientMsg) {
         let mut g = self.inner.lock().unwrap();
+        // Spielnachrichten aendern nichts an der Lobby, alles andere wird gesichert
+        let changes = !matches!(msg, ClientMsg::GameMsg { .. } | ClientMsg::LoadState);
+        let before = g.user_lobby.get(email).cloned();
+        if let ClientMsg::LoadState = msg {
+            let lobby = before.as_ref().and_then(|l| g.lobbies.get(l));
+            let reply = ServerMsg::GameState {
+                game_id: lobby.and_then(|l| l.game_id.clone()),
+                state: lobby.and_then(|l| l.state.clone()),
+            };
+            send_conn(&g, email, conn, &reply);
+            return;
+        }
         if let Err(message) = self.apply(&mut g, email, msg) {
             send_conn(&g, email, conn, &ServerMsg::Error { message });
+        }
+        if changes {
+            let after = g.user_lobby.get(email).cloned();
+            for lid in [before, after].into_iter().flatten() {
+                self.persist(&g, &lid);
+            }
         }
     }
 
@@ -262,6 +348,8 @@ impl Hub {
                         invited: vec![],
                         invited_by: HashMap::new(),
                         status: Status::Waiting,
+                        game_id: None,
+                        state: None,
                     },
                 );
                 g.user_lobby.insert(me.to_string(), id.clone());
@@ -368,6 +456,8 @@ impl Hub {
                     return Err(format!("Mindestens {} Spieler nötig.", self.min_players));
                 }
                 lobby.status = Status::Running;
+                lobby.game_id = Some(uuid::Uuid::new_v4().simple().to_string()[..12].to_string());
+                lobby.state = None;
                 // Offene Einladungen bleiben gueltig: man kann spaeter einsteigen.
                 refresh_invitees(g, &lid);
                 send_lobby(g, &lid);
@@ -376,10 +466,27 @@ impl Hub {
 
             ClientMsg::EndGame => {
                 let lid = host_lobby(g, me)?;
-                g.lobbies.get_mut(&lid).unwrap().status = Status::Waiting;
+                let lobby = g.lobbies.get_mut(&lid).unwrap();
+                lobby.status = Status::Waiting;
+                lobby.game_id = None;
+                lobby.state = None;
                 send_lobby(g, &lid);
                 broadcast_users(g);
             }
+
+            ClientMsg::SaveState { state } => {
+                let lid = host_lobby(g, me)?;
+                let lobby = g.lobbies.get_mut(&lid).unwrap();
+                if lobby.status != Status::Running {
+                    return Err("Es läuft kein Spiel.".into());
+                }
+                if state.to_string().len() > MAX_STATE_BYTES {
+                    return Err("Spielstand ist zu groß zum Speichern.".into());
+                }
+                lobby.state = Some(state);
+            }
+
+            ClientMsg::LoadState => {}
 
             ClientMsg::GameMsg { data, to } => {
                 let lid = g.user_lobby.get(me).ok_or("Du bist in keiner Lobby.")?;
@@ -489,6 +596,7 @@ fn lobby_view(g: &Inner, lid: &str) -> Option<LobbyView> {
         name: l.name.clone(),
         host: l.host.clone(),
         status: if l.status == Status::Running { "running" } else { "waiting" },
+        game_id: l.game_id.clone(),
         members: l.members.iter().map(|e| user_view(g, e)).collect(),
         invited: l.invited.iter().map(|e| user_view(g, e)).collect(),
     })

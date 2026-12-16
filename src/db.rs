@@ -1,4 +1,5 @@
-//! Persistente Nutzerliste (SQLite). Lobbys leben nur im Speicher.
+//! Persistente Nutzerliste (SQLite). Lobbys leben im Speicher, laufende Spiele
+//! (Lobby + Spielstand) werden zusaetzlich gesichert und nach einem Neustart wiederhergestellt.
 
 use std::{path::Path, sync::Mutex};
 
@@ -9,6 +10,16 @@ pub struct UserRow {
     pub email: String,
     pub name: String,
     pub last_seen: i64,
+}
+
+/// Gesichertes laufendes Spiel
+pub struct GameRow {
+    pub lobby_id: String,
+    pub game_id: String,
+    pub name: String,
+    pub host: String,
+    pub members: Vec<String>,
+    pub state: Option<String>,
 }
 
 pub struct Db {
@@ -32,6 +43,15 @@ impl Db {
                  name       TEXT NOT NULL,
                  created_at INTEGER NOT NULL,
                  last_seen  INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS games (
+                 lobby_id   TEXT PRIMARY KEY,
+                 game_id    TEXT NOT NULL,
+                 name       TEXT NOT NULL,
+                 host       TEXT NOT NULL,
+                 members    TEXT NOT NULL,
+                 state      TEXT,
+                 updated_at INTEGER NOT NULL
              );",
         )?;
         Ok(Self { conn: Mutex::new(conn) })
@@ -81,6 +101,44 @@ impl Db {
     pub fn set_last_seen(&self, email: &str, t: i64) -> Result<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute("UPDATE users SET last_seen = ?2 WHERE email = ?1", params![email, t])?;
+        Ok(())
+    }
+
+    pub fn all_games(&self) -> Result<Vec<GameRow>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT lobby_id, game_id, name, host, members, state FROM games")?;
+        let rows = stmt
+            .query_map([], |r| {
+                let members: String = r.get(4)?;
+                Ok(GameRow {
+                    lobby_id: r.get(0)?,
+                    game_id: r.get(1)?,
+                    name: r.get(2)?,
+                    host: r.get(3)?,
+                    members: serde_json::from_str(&members).unwrap_or_default(),
+                    state: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn save_game(&self, g: &GameRow) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO games (lobby_id, game_id, name, host, members, state, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(lobby_id) DO UPDATE SET game_id = excluded.game_id, name = excluded.name,
+                 host = excluded.host, members = excluded.members, state = excluded.state,
+                 updated_at = excluded.updated_at",
+            params![g.lobby_id, g.game_id, g.name, g.host, serde_json::to_string(&g.members)?, g.state, now()],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_game(&self, lobby_id: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM games WHERE lobby_id = ?1", [lobby_id])?;
         Ok(())
     }
 }

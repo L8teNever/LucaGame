@@ -14,7 +14,11 @@
     retry: 0,
   };
   let seenInvites = new Set();
-  let game = null; // { lobbyId, unmount, listeners }
+  let game = null; // { lobbyId, gameId, unmount, listeners }
+  // Spiel-ID aus der URL beim Laden (/spiel/<id>), wird beim ersten Lobby-Stand geprüft
+  let linkedGame = (location.pathname.match(/^\/spiel\/([\w-]+)/) || [])[1] || null;
+  let firstLobby = true;
+  let loadWaiters = []; // offene ctx.load()-Anfragen
 
   // ---------- Hilfen ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -109,6 +113,9 @@
         const before = state.lobby;
         state.lobby = msg.lobby;
         if (before && !msg.lobby) toast("Du bist nicht mehr in der Lobby.");
+        if (firstLobby && linkedGame && msg.lobby?.game_id !== linkedGame)
+          toast("Dieses Spiel ist beendet oder du bist nicht mehr dabei.");
+        firstLobby = false;
         render();
         break;
       }
@@ -117,6 +124,12 @@
         renderInvites();
         renderUsers();
         break;
+      case "game_state": {
+        const w = loadWaiters;
+        loadWaiters = [];
+        w.forEach((resolve) => resolve(msg.state ?? null));
+        break;
+      }
       case "game_msg":
         if (game) game.listeners.forEach((cb) => { try { cb(msg.data, msg.from); } catch (e) { console.error(e); } });
         break;
@@ -183,6 +196,7 @@
     const l = state.lobby;
     const view = !l ? "home" : l.status === "running" ? "game" : "lobby";
     for (const v of ["home", "lobby", "game"]) $(`view-${v}`).classList.toggle("hidden", v !== view);
+    setUrl(view === "game" && l.game_id ? `/spiel/${l.game_id}` : "/");
 
     if (view !== "game") unmountGame();
     if (!l) {
@@ -260,6 +274,11 @@
     updateTitle();
   }
 
+  // Laufendes Spiel steht in der URL, damit Neuladen dort weitermacht
+  function setUrl(path) {
+    if (location.pathname !== path) history.replaceState(null, "", path + location.search);
+  }
+
   function updateTitle() {
     const n = state.invites.length;
     const base = state.lobby ? `${state.lobby.name} – LucaGame` : "LucaGame";
@@ -270,7 +289,7 @@
   // Das eigentliche Spiel kommt später in /game/game.js und registriert sich als
   // window.LucaGame = { mount(root, ctx) { ...; return () => aufräumen } }.
   function mountGame(l) {
-    if (game && game.lobbyId === l.id) {
+    if (game && game.lobbyId === l.id && game.gameId === l.game_id) {
       game.ctx.players = l.members;
       game.ctx.host = l.host;
       game.playerListeners.forEach((cb) => { try { cb(l.members); } catch (e) { console.error(e); } });
@@ -285,7 +304,18 @@
       host: l.host,
       get isHost() { return isHost(); },
       lobbyId: l.id,
+      gameId: l.game_id,
       send: (data, to) => send({ type: "game_msg", data, to: to || null }),
+      // Spielstand auf dem Server sichern (nur der Host) bzw. holen, z. B. nach dem Neuladen
+      save: (st) => {
+        if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: "save_state", state: st }));
+      },
+      load: () => new Promise((resolve) => {
+        if (state.ws?.readyState !== WebSocket.OPEN) return resolve(null);
+        loadWaiters.push(resolve);
+        state.ws.send(JSON.stringify({ type: "load_state" }));
+        setTimeout(() => resolve(null), 4000);
+      }),
       onMessage: (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
       onPlayers: (cb) => { playerListeners.add(cb); return () => playerListeners.delete(cb); },
     };
@@ -298,7 +328,7 @@
       console.error(e);
       root.textContent = "Spiel konnte nicht geladen werden.";
     }
-    game = { lobbyId: l.id, unmount, listeners, playerListeners, ctx };
+    game = { lobbyId: l.id, gameId: l.game_id, unmount, listeners, playerListeners, ctx };
   }
 
   function unmountGame() {
