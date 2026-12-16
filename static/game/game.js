@@ -346,11 +346,15 @@
       turnBar.className = "lg-turn";
       const hud = document.createElement("div");
       hud.className = "lg-hud";
-      root.append(info, turnBar, hud);
+      const menu = document.createElement("div");
+      menu.className = "lg-menu";
+      menu.hidden = true;
+      root.append(info, turnBar, hud, menu);
 
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählte eigene Figur (id)
-      let placing = null;   // { a: "buy"|"build", kind } – Feld wird gerade gewählt
+      let placing = null;   // { a: "buy"|"build", kind, from? } – Feld wird gerade gewählt
+      let menuFor = null;   // id des Gebäudes, dessen Menü offen ist
       let seenNews = -1;  // -1: alte Meldungen beim Laden nicht zeigen
       let stuckTimer = null, stuckKey = null; // Host: Timer fürs automatische Zugende
       const deadlines = new Map(); // Zugnummer -> Zeitpunkt (lokale Uhr), wann der Zug endet
@@ -365,7 +369,11 @@
 
       function placeCells() {
         if (!placing) return [];
-        if (placing.a === "buy") return spawnCells(board, st, me, placing.kind);
+        if (placing.a === "buy") {
+          // Aus dem angeklickten Gebäude, sonst aus irgendeinem passenden
+          const b = placing.from && st.pieces.find((x) => x.id === placing.from);
+          return b ? placeAround(board, st, b) : spawnCells(board, st, me, placing.kind);
+        }
         const v = pickedPiece();
         return v ? placeAround(board, st, v) : [];
       }
@@ -445,12 +453,9 @@
         if (!st.pieces.some((p) => p.owner === me && p.kind === "village"))
           btns.push(button("lg-build village", "Dorf bauen", BUILDINGS.village.cost, ok(BUILDINGS.village.cost, bLock("village"))));
         btns.push(button("lg-build barracks", "Kaserne bauen", BUILDINGS.barracks.cost, ok(BUILDINGS.barracks.cost, bLock("barracks")), age < 1 ? bLock("barracks") : ""));
-        btns.push(button("lg-buy villager", "+ Dorfbewohner", UNITS.villager.cost, ok(UNITS.villager.cost, uLock("villager"))));
-        btns.push(button("lg-buy soldier", "+ Fußsoldat", UNITS.soldier.cost, ok(UNITS.soldier.cost, uLock("soldier")), uLock("soldier")));
         btns.push(`<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>Zug beenden</button>`);
         hud.innerHTML = `<div class="lg-age">${AGES[age]}</div><div class="lg-inv">${items}</div><div class="lg-btns">${btns.join("")}</div>`;
         hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
-        hud.querySelectorAll(".lg-buy").forEach((b) => { b.onclick = () => startPlace("buy", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
 
         // Hervorhebungen
@@ -461,7 +466,65 @@
         board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
         board.highlight(p && acts && !placing ? targets(board, st, p).map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
         board.highlight(placeCells(), "lg-spawn");
+        renderMenu();
       }
+
+      // ---------- Gebäude-Menü (Hütte/Dorf: Dorfbewohner, Kaserne: Fußsoldat) ----------
+      const MENU = { hut: ["villager"], village: ["villager"], barracks: ["soldier"] };
+      const BUY_LABEL = { villager: "Dorfbewohner kaufen", soldier: "Fußsoldat ausbilden" };
+
+      function openMenu(b) {
+        menuFor = b.id;
+        placing = null;
+        picked = null;
+        render();
+      }
+      function closeMenu() {
+        if (!menuFor) return;
+        menuFor = null;
+        menu.hidden = true;
+      }
+
+      function renderMenu() {
+        const b = menuFor && st?.pieces.find((x) => x.id === menuFor);
+        if (!b || !myTurn() || b.owner !== me) { menuFor = null; menu.hidden = true; return; }
+        const inv = st.inv[me] || {};
+        const free = placeAround(board, st, b).length;
+        const rows = MENU[b.kind].map((u) => {
+          const cost = UNITS[u].cost;
+          const why = !canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : !free ? "Rundherum ist kein Feld frei." : "";
+          return `<button class="lg-btn lg-menu-buy" data-unit="${u}" ${why ? "disabled" : ""} title="${esc(why)}">`
+            + `<svg viewBox="-20 -20 40 40">${ART[u](slotOf(me))}</svg>`
+            + `<span>${BUY_LABEL[u]}<small>${costText(cost)}</small></span></button>`;
+        }).join("");
+        menu.innerHTML = `<div class="lg-menu-head" style="--c:${slotOf(me).color}">${LABEL[b.kind]}<button class="lg-menu-x" title="Schließen">×</button></div>${rows}`;
+        menu.querySelector(".lg-menu-x").onclick = () => { closeMenu(); render(); };
+        menu.querySelectorAll(".lg-menu-buy").forEach((btn) => {
+          btn.onclick = () => {
+            const u = btn.dataset.unit;
+            menuFor = null;
+            startPlace("buy", u, b.id);
+          };
+        });
+        menu.hidden = false;
+        placeMenu();
+      }
+
+      // Menü neben dem Gebäude halten (auch beim Zoomen/Verschieben)
+      function placeMenu() {
+        if (menu.hidden || !menuFor) return;
+        const el = board.svg.querySelector(`[data-id="${CSS.escape(menuFor)}"]`);
+        if (!el) return;
+        const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        let x = r.right - o.left + 8, y = r.top - o.top + r.height / 2 - h / 2;
+        if (x + w > o.width - 8) x = r.left - o.left - w - 8;
+        menu.style.left = `${Math.max(8, Math.min(o.width - w - 8, x))}px`;
+        menu.style.top = `${Math.max(8, Math.min(o.height - h - 8, y))}px`;
+      }
+      let raf = 0;
+      const follow = () => { placeMenu(); raf = requestAnimationFrame(follow); };
+      raf = requestAnimationFrame(follow);
 
       // Countdown in der Zuganzeige weiterzählen
       function tick() {
@@ -495,9 +558,10 @@
         }, left);
       }
 
-      function startPlace(a, kind) {
+      function startPlace(a, kind, from = null) {
         if (!myTurn()) return;
-        if (placing && placing.a === a && placing.kind === kind) { placing = null; render(); return; }
+        closeMenu();
+        if (placing && placing.a === a && placing.kind === kind && placing.from === from) { placing = null; render(); return; }
         const inv = st.inv[me];
         const cost = a === "buy" ? UNITS[kind].cost : BUILDINGS[kind].cost;
         const lock = a === "buy" ? buyable(st, me, kind) : buildable(st, me, kind);
@@ -510,7 +574,7 @@
           render();
           return;
         }
-        placing = { a, kind };
+        placing = { a, kind, from };
         if (!placeCells().length) {
           placing = null;
           info.textContent = a === "buy" ? "Rundherum ist kein Feld frei." : "Neben diesem Dorfbewohner ist kein Feld frei.";
@@ -518,7 +582,7 @@
           return;
         }
         info.textContent = a === "buy"
-          ? `Neuer ${LABEL[kind]}: wähle ein grün markiertes Feld`
+          ? `Neuer ${LABEL[kind]}: wähle ein grün markiertes Feld neben ${{ hut: "der Hütte", village: "dem Dorf", barracks: "der Kaserne" }[st.pieces.find((x) => x.id === from)?.kind] || "deinem Gebäude"}`
           : `${LABEL[kind]}: wähle ein grün markiertes Feld neben dem Dorfbewohner`;
         render();
       }
@@ -582,6 +646,8 @@
 
       board.on("click", (c) => {
         if (!st) return;
+        const hadMenu = menuFor;
+        closeMenu();
         const p = pieceAt(st, c.col, c.row);
         const mine = myTurn();
         const sel = pickedPiece();
@@ -615,9 +681,11 @@
         }
 
         if (p && p.owner === me && mine) {
-          // Hütte/Dorf: Dorfbewohner kaufen, Kaserne: Fußsoldat ausbilden
-          if (p.kind === "hut" || p.kind === "village") { picked = null; return startPlace("buy", "villager"); }
-          if (p.kind === "barracks") { picked = null; return startPlace("buy", "soldier"); }
+          // Hütte/Dorf/Kaserne: Menü zum Kaufen öffnen (nochmal klicken = zu)
+          if (MENU[p.kind]) {
+            if (hadMenu === p.id) { render(); return; }
+            return openMenu(p);
+          }
           // Eigene Figur anklicken = auswählen (nochmal = abwählen)
           placing = null;
           if (picked === p.id) {
@@ -659,6 +727,8 @@
         offMsg();
         offPlayers();
         clearInterval(ticker);
+        cancelAnimationFrame(raf);
+        menu.remove();
         clearTimeout(stuckTimer);
         board.destroy();
         info.remove();

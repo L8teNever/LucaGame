@@ -276,16 +276,18 @@
     };
 
     const MAX_ZOOM = 6;
+    const MIN_ZOOM = 0.4; // so weit rauszoomen, dass rundherum Platz ist
     let W = 1, Hpx = 1, fit = 1;
     const view = { cx: BOUNDS.x + BOUNDS.w / 2, cy: BOUNDS.y + BOUNDS.h / 2, scale: 1 };
 
     function clamp() {
-      view.scale = Math.min(fit * MAX_ZOOM, Math.max(fit, view.scale));
+      view.scale = Math.min(fit * MAX_ZOOM, Math.max(fit * MIN_ZOOM, view.scale));
+      // Spielfeld bleibt immer im Bild: reingezoomt bis an den Rand,
+      // rausgezoomt frei verschiebbar, solange es ganz sichtbar ist
       for (const [k, start, size, px] of [["cx", BOUNDS.x, BOUNDS.w, W], ["cy", BOUNDS.y, BOUNDS.h, Hpx]]) {
         const half = px / view.scale / 2;
-        view[k] = size <= 2 * half
-          ? start + size / 2
-          : Math.min(start + size - half, Math.max(start + half, view[k]));
+        const a = start + half, b = start + size - half;
+        view[k] = Math.min(Math.max(a, b), Math.max(Math.min(a, b), view[k]));
       }
     }
 
