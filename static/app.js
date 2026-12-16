@@ -273,10 +273,12 @@
     if (game && game.lobbyId === l.id) {
       game.ctx.players = l.members;
       game.ctx.host = l.host;
+      game.playerListeners.forEach((cb) => { try { cb(l.members); } catch (e) { console.error(e); } });
       return;
     }
     unmountGame();
     const listeners = new Set();
+    const playerListeners = new Set();
     const ctx = {
       me: state.me,
       players: l.members,
@@ -285,6 +287,7 @@
       lobbyId: l.id,
       send: (data, to) => send({ type: "game_msg", data, to: to || null }),
       onMessage: (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
+      onPlayers: (cb) => { playerListeners.add(cb); return () => playerListeners.delete(cb); },
     };
     const root = $("game-root");
     root.innerHTML = "";
@@ -295,7 +298,7 @@
       console.error(e);
       root.textContent = "Spiel konnte nicht geladen werden.";
     }
-    game = { lobbyId: l.id, unmount, listeners, ctx };
+    game = { lobbyId: l.id, unmount, listeners, playerListeners, ctx };
   }
 
   function unmountGame() {

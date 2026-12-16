@@ -337,7 +337,7 @@
       if (e.button !== 0 && e.button !== 1) return;
       e.preventDefault(); // verhindert Auto-Scroll bei der mittleren Taste
       drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: e.button === 1 };
-      svg.setPointerCapture(e.pointerId);
+      try { svg.setPointerCapture(e.pointerId); } catch { /* z. B. Zeiger schon weg */ }
       if (drag.moved) svg.classList.add("dragging");
     }
     function onMove(e) {
@@ -440,5 +440,5 @@
     };
   }
 
-  window.LucaBoard = { create, center, cellAt, neighbors, COLS, ROWS, R, NAMES };
+  window.LucaBoard = { create, center, cellAt, hexPoints, neighbors, COLS, ROWS, R, NAMES };
 })();

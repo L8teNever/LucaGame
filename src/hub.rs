@@ -116,6 +116,9 @@ struct Inner {
     next_conn: u64,
 }
 
+/// Mehr Spieler passen nicht aufs Feld (eine Ecke pro Spieler).
+pub const MAX_PLAYERS: usize = 4;
+
 pub struct Hub {
     inner: Mutex<Inner>,
     db: Arc<Db>,
@@ -280,6 +283,9 @@ impl Hub {
                 if lobby.invited.contains(&target) {
                     return Err("Ist schon eingeladen.".into());
                 }
+                if lobby.members.len() >= MAX_PLAYERS {
+                    return Err(format!("Das Spiel ist voll (höchstens {MAX_PLAYERS} Spieler)."));
+                }
                 lobby.invited.push(target.clone());
                 lobby.invited_by.insert(target.clone(), me.to_string());
                 send_invites(g, &target);
@@ -300,6 +306,9 @@ impl Hub {
                 let lobby = g.lobbies.get(&lobby_id).ok_or("Die Lobby gibt es nicht mehr.")?;
                 if !lobby.invited.iter().any(|e| e == me) {
                     return Err("Du bist nicht (mehr) eingeladen.".into());
+                }
+                if lobby.members.len() >= MAX_PLAYERS {
+                    return Err(format!("Das Spiel ist voll (höchstens {MAX_PLAYERS} Spieler)."));
                 }
                 if g.user_lobby.contains_key(me) {
                     leave_lobby(g, me, None);
