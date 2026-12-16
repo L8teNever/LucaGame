@@ -64,7 +64,20 @@ async fn main() -> anyhow::Result<()> {
     }
     let state = AppState { auth: Arc::new(Auth::from_env()), hub: Arc::new(Hub::new(db, min_players)?) };
 
+    // index.html mit Versionsnummer an den Skripten ausliefern: Cloudflare cacht .js/.css,
+    // mit ?v=<Startzeit> holt jeder Browser nach einem Update die neuen Dateien.
+    let version = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs().to_string();
+    let index: Arc<str> = std::fs::read_to_string(static_dir.join("index.html"))?
+        .replace("__V__", &version)
+        .into();
+    let index_route = get(move || {
+        let index = index.clone();
+        async move { axum::response::Html(index.to_string()) }
+    });
+
     let app = Router::new()
+        .route("/", index_route.clone())
+        .route("/index.html", index_route)
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/me", get(api_me))
         .route("/ws", get(ws_handler))
