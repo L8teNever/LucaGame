@@ -1,0 +1,14 @@
+services:
+  lucagame:
+    image: ghcr.io/l8tenever/lucagame:latest
+    container_name: lucagame
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # oder weglassen, wenn cloudflared im selben Docker-Netz laeuft
+    environment:
+      # Aus Cloudflare Zero Trust > Access > Applications > luca.kulbarts.com
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN}   # z. B. deinteam.cloudflareaccess.com
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD}                   # "Application Audience (AUD) Tag"
+      MIN_PLAYERS: "2"
+    volumes:
+      - ./data:/data

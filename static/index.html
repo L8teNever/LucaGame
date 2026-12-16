@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LucaGame</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Linke Spalte: ich + alle Spieler -->
+    <aside id="sidebar">
+      <div class="brand">🎮 <span>LucaGame</span></div>
+
+      <div id="me" class="me-card">
+        <div class="avatar" id="me-avatar">?</div>
+        <div class="me-info">
+          <div class="me-name" id="me-name" title="Klicken zum Umbenennen">…</div>
+          <div class="me-mail" id="me-mail"></div>
+        </div>
+        <button class="icon-btn" id="rename-btn" title="Namen ändern">✏️</button>
+      </div>
+
+      <div class="search">
+        <input id="search" type="search" placeholder="Spieler suchen…" autocomplete="off">
+      </div>
+
+      <div class="user-section">
+        <div class="section-title">Online <span class="count" id="online-count">0</span></div>
+        <ul id="online-list" class="user-list"></ul>
+        <div class="section-title">Offline <span class="count" id="offline-count">0</span></div>
+        <ul id="offline-list" class="user-list"></ul>
+      </div>
+
+      <div class="sidebar-foot">
+        <span id="conn-state" class="conn conn-off">Verbinde…</span>
+        <a href="/cdn-cgi/access/logout" class="logout">Abmelden</a>
+      </div>
+    </aside>
+
+    <!-- Hauptbereich -->
+    <main id="main">
+      <!-- Keine Lobby -->
+      <section id="view-home" class="view">
+        <div class="hero">
+          <h1>Hey <span id="hero-name"></span> 👋</h1>
+          <p>Erstell ein Spiel und lade Leute aus der Liste links ein.</p>
+          <form id="create-form" class="create-form">
+            <input id="lobby-name" maxlength="40" placeholder="Name des Spiels (optional)">
+            <button class="btn primary big" type="submit">＋ Neues Spiel</button>
+          </form>
+          <p class="hint">Tipp: <kbd>N</kbd> erstellt sofort ein Spiel.</p>
+        </div>
+      </section>
+
+      <!-- Lobby (wartet) -->
+      <section id="view-lobby" class="view hidden">
+        <header class="lobby-head">
+          <div>
+            <div class="eyebrow">Lobby</div>
+            <h2 id="lobby-title"></h2>
+          </div>
+          <div class="lobby-actions">
+            <button class="btn ghost" id="leave-btn">Verlassen</button>
+            <button class="btn primary" id="start-btn">▶ Spiel starten</button>
+          </div>
+        </header>
+
+        <div class="lobby-grid">
+          <div class="panel">
+            <div class="panel-title">Spieler <span class="count" id="member-count"></span></div>
+            <ul id="member-list" class="player-list"></ul>
+          </div>
+          <div class="panel">
+            <div class="panel-title">Eingeladen</div>
+            <ul id="invited-list" class="player-list"></ul>
+            <p class="empty" id="invited-empty">Noch niemand eingeladen.<br>Klick links bei einem Spieler auf <b>Einladen</b>.</p>
+          </div>
+        </div>
+        <p class="hint" id="lobby-hint"></p>
+      </section>
+
+      <!-- Spiel läuft -->
+      <section id="view-game" class="view hidden">
+        <header class="game-bar">
+          <div class="game-title"><span class="live-dot"></span><span id="game-title"></span></div>
+          <div class="game-players" id="game-players"></div>
+          <div>
+            <button class="btn ghost small" id="end-btn">Spiel beenden</button>
+            <button class="btn ghost small" id="game-leave-btn">Verlassen</button>
+          </div>
+        </header>
+        <div id="game-root"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Einladungen + Meldungen -->
+  <div id="invites"></div>
+  <div id="toasts"></div>
+
+  <!-- Umbenennen -->
+  <dialog id="rename-dialog">
+    <form method="dialog" id="rename-form">
+      <h3>Wie sollen dich die anderen sehen?</h3>
+      <input id="rename-input" maxlength="32" required>
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate>Abbrechen</button>
+        <button class="btn primary" value="ok">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/game/game.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
