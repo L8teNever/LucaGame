@@ -195,3 +195,15 @@ dialog input {
 }
 dialog input:focus { border-color: var(--accent); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* ---------- Spielfeld ---------- */
+.lg-board-root { position: absolute; inset: 0; overflow: hidden; background: #f3f2ed; }
+.lg-board { display: block; width: 100%; height: 100%; user-select: none; }
+.lg-label {
+  font: 700 26px Georgia, "Times New Roman", serif; fill: #8a7a36;
+  text-anchor: middle; dominant-baseline: middle;
+}
+.lg-zoom-hint {
+  position: absolute; right: 12px; bottom: 10px; padding: 4px 10px; border-radius: 999px;
+  background: rgba(15, 17, 23, .72); color: #e8eaf2; font-size: 12px; pointer-events: none;
+}
