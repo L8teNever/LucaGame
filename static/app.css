@@ -233,3 +233,29 @@ dialog input:focus { border-color: var(--accent); }
 .lg-chips:empty { display: none; }
 .lg-chip { padding: 2px 9px; border-radius: 999px; font-size: 12px; color: #555; background: #f1f1f1; border: 2px solid var(--c); opacity: .55; }
 .lg-chip.lg-now { background: var(--c); color: #fff; opacity: 1; font-weight: 700; }
+.lg-board .lg-collect { fill: rgba(255, 196, 0, .3); stroke: #e0a800; stroke-width: 3; }
+.lg-board .lg-spawn { fill: rgba(22, 163, 74, .28); stroke: #16a34a; stroke-width: 2; }
+.lg-board .lg-piece.lg-used { filter: grayscale(1); opacity: .45; }
+.lg-turn .lg-actions { margin-left: 8px; font-size: 12px; color: var(--turn); letter-spacing: 1px; }
+.lg-turn .lg-actions i { font-style: normal; color: #d4d4d4; }
+.lg-hud {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center;
+  padding: 8px 12px; border-radius: 14px; background: rgba(255, 255, 255, .94); box-shadow: 0 2px 10px rgba(0, 0, 0, .15);
+  font: 500 13px system-ui, sans-serif; color: #222; max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center;
+}
+.lg-hud:empty { display: none; }
+.lg-inv { display: flex; gap: 8px; }
+.lg-res { display: flex; flex-direction: column; align-items: center; min-width: 40px; }
+.lg-res svg { width: 28px; height: 28px; }
+.lg-res b { font-size: 15px; line-height: 1.1; }
+.lg-res small { font-size: 10px; color: #777; }
+.lg-res.lg-zero { opacity: .45; }
+.lg-btns { display: flex; gap: 8px; }
+.lg-btn {
+  padding: 8px 12px; border-radius: 10px; border: 0; font: 600 13px system-ui, sans-serif; cursor: pointer;
+  background: #1f2937; color: #fff;
+}
+.lg-btn small { font-weight: 400; opacity: .75; margin-left: 4px; }
+.lg-btn.lg-buy { background: #16a34a; }
+.lg-btn.lg-buy.lg-on { box-shadow: 0 0 0 3px #bbf7d0; }
+.lg-btn:disabled { background: #d1d5db; color: #888; cursor: default; }

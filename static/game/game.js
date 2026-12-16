@@ -69,7 +69,8 @@
     const emails = members.map((m) => m.email);
     const removed = st.order.filter((e) => !emails.includes(e));
     for (const e of removed) {
-      if (st.turn === e) st.turn = nextTurn(st, e);
+      if (st.turn === e) startTurn(st, nextTurn(st, e));
+      delete st.inv?.[e];
       st.order = st.order.filter((x) => x !== e);
       st.pieces = st.pieces.filter((p) => p.owner !== e);
       delete st.players[e];
@@ -88,11 +89,12 @@
       const spawn = board.neighbors(board.cell(hc, hr))
         .filter((c) => walkable(board, st, c.col, c.row))
         .sort((a, b) => dist(board.center(a), mid) - dist(board.center(b), mid))[0];
-      if (spawn) st.pieces.push({ id: `villager-${e}`, kind: "villager", owner: e, col: spawn.col, row: spawn.row });
+      if (spawn) st.pieces.push({ id: `villager-${e}-0`, kind: "villager", owner: e, col: spawn.col, row: spawn.row });
     }
     // Reihenfolge immer nach Ecke (Rot, Blau, Grün, Gelb)
     st.order.sort((a, b) => st.players[a].slot - st.players[b].slot);
-    if (!st.turn || !st.players[st.turn]) st.turn = st.order[0] || null;
+    if (!st.turn || !st.players[st.turn]) startTurn(st, st.order[0] || null);
+    normalize(st);
   }
 
   const dist = ([ax, ay], [bx, by]) => Math.hypot(ax - bx, ay - by);
@@ -105,15 +107,82 @@
     return next;
   }
 
-  // Zug prüfen und ausführen. Gibt eine Fehlermeldung oder null zurück.
-  function applyMove(board, st, who, { id, col, row }) {
+  const ACTIONS = 5;           // Aktionen pro Zug
+  const BUY_COST = { schafe: 1 }; // neuer Dorfbewohner kostet 1 Fleisch
+  const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen"];
+  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen" };
+
+  // Fehlende Felder in alten Spielständen ergänzen
+  function normalize(st) {
+    st.actions ??= ACTIONS;
+    st.used ??= [];
+    st.inv ??= {};
+    st.nextId ??= 1;
+    for (const e of st.order) {
+      st.inv[e] ??= {};
+      for (const r of RES) st.inv[e][r] ??= 0;
+    }
+    return st;
+  }
+
+  function startTurn(st, who) {
+    st.turn = who;
+    st.actions = ACTIONS;
+    st.used = [];
+  }
+
+  // Rohstoff-Plättchen, die direkt an der Figur liegen
+  function collectable(board, piece) {
+    return board.neighbors(board.cell(piece.col, piece.row)).filter((c) => c.kind === "tile");
+  }
+
+  // Freie Felder rund um die eigene Hütte (dort kommt ein gekaufter Dorfbewohner hin)
+  function spawnCells(board, st, who) {
+    const hut = st.pieces.find((p) => p.kind === "hut" && p.owner === who);
+    return hut ? board.neighbors(board.cell(hut.col, hut.row)).filter((c) => walkable(board, st, c.col, c.row)) : [];
+  }
+
+  const canAfford = (inv, cost) => Object.entries(cost).every(([r, n]) => (inv?.[r] || 0) >= n);
+  const has = (list, col, row) => list.some((c) => c.col === col && c.row === row);
+
+  // Aktion prüfen und ausführen. Gibt eine Fehlermeldung oder null zurück.
+  //   { a: "walk",    id, col, row }   Dorfbewohner ein Feld weit laufen lassen
+  //   { a: "collect", id, col, row }   Rohstoff von einem Nachbar-Plättchen einsammeln
+  //   { a: "buy",     col, row }       Dorfbewohner kaufen, an der Hütte absetzen
+  //   { a: "end" }                     Zug beenden
+  function applyMove(board, st, who, m) {
     if (st.turn !== who) return "Du bist nicht am Zug.";
-    const p = st.pieces.find((x) => x.id === id);
-    if (!p || p.owner !== who || p.kind !== "villager") return "Das ist nicht dein Dorfbewohner.";
-    if (!reachable(board, st, p).some((c) => c.col === col && c.row === row)) return "Dahin kann er nicht laufen.";
-    p.col = col;
-    p.row = row;
-    st.turn = nextTurn(st, who);
+    if (m.a === "end") {
+      startTurn(st, nextTurn(st, who));
+      return null;
+    }
+    if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
+
+    if (m.a === "buy") {
+      if (!canAfford(st.inv[who], BUY_COST)) return "Dafür brauchst du 1 Fleisch.";
+      if (!has(spawnCells(board, st, who), m.col, m.row)) return "Dort kann er nicht hin.";
+      for (const [r, n] of Object.entries(BUY_COST)) st.inv[who][r] -= n;
+      const id = `villager-${who}-${st.nextId++}`;
+      st.pieces.push({ id, kind: "villager", owner: who, col: m.col, row: m.row });
+      st.used.push(id); // der Neue ist erst im nächsten Zug dran
+    } else {
+      const p = st.pieces.find((x) => x.id === m.id);
+      if (!p || p.owner !== who || p.kind !== "villager") return "Das ist nicht dein Dorfbewohner.";
+      if (st.used.includes(p.id)) return "Dieser Dorfbewohner war in diesem Zug schon dran.";
+      if (m.a === "walk") {
+        if (!has(reachable(board, st, p), m.col, m.row)) return "Dahin kann er nicht laufen.";
+        p.col = m.col;
+        p.row = m.row;
+      } else if (m.a === "collect") {
+        const c = board.cell(m.col, m.row);
+        if (!c || !has(collectable(board, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
+        st.inv[who][c.type] = (st.inv[who][c.type] || 0) + 1;
+      } else return "Unbekannte Aktion.";
+      st.used.push(p.id);
+    }
+
+    st.actions -= 1;
+    if (st.actions <= 0) startTurn(st, nextTurn(st, who));
     return null;
   }
 
@@ -127,35 +196,51 @@
       info.className = "lg-cell-info";
       const turnBar = document.createElement("div");
       turnBar.className = "lg-turn";
-      root.append(info, turnBar);
+      const hud = document.createElement("div");
+      hud.className = "lg-hud";
+      root.append(info, turnBar, hud);
 
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählter eigener Dorfbewohner (id)
+      let buying = false;   // Feld für neuen Dorfbewohner wird gewählt
       const drawn = new Set();
 
       const nameOf = (email) => ctx.players.find((p) => p.email === email)?.name || email;
       const slotOf = (email) => SLOTS[st.players[email]?.slot ?? 0];
+      const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+      const myTurn = () => !!st && st.turn === ctx.me.email;
+      const canAct = () => myTurn() && st.actions > 0;
+      const isUsed = (id) => !!st && st.used.includes(id);
+
+      function clearPick() {
+        picked = null;
+        buying = false;
+        board.select(null);
+      }
 
       function render() {
         for (const id of drawn) board.remove(id);
         drawn.clear();
         if (!st) {
           turnBar.textContent = "Spielstand wird geladen …";
+          hud.innerHTML = "";
           return;
         }
         for (const p of st.pieces) {
           const g = board.place(board.cell(p.col, p.row), ART[p.kind](slotOf(p.owner)), p.id);
-          g.insertAdjacentHTML("afterbegin", `<title>${LABEL[p.kind]} von ${nameOf(p.owner)}</title>`);
+          const used = p.kind === "villager" && p.owner === st.turn && isUsed(p.id);
+          if (used) g.classList.add("lg-used");
+          g.insertAdjacentHTML("afterbegin", `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${used ? " (in diesem Zug schon dran)" : ""}</title>`);
           drawn.add(p.id);
         }
-        const mine = st.turn === ctx.me.email;
+        const mine = myTurn();
         const slot = st.turn ? slotOf(st.turn) : null;
-        const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
         turnBar.classList.toggle("lg-mine", mine);
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
+        const left = `<span class="lg-actions">${"●".repeat(st.actions)}<i>${"●".repeat(ACTIONS - st.actions)}</i> ${st.actions}/${ACTIONS} Aktionen</span>`;
         const head = !st.turn ? "" : mine
-          ? `<b>Du bist am Zug</b> · klick deinen Dorfbewohner an`
-          : `<b>${esc(nameOf(st.turn))}</b> ist am Zug · warte, bis du dran bist`;
+          ? `<b>Du bist am Zug</b> ${left}`
+          : `<b>${esc(nameOf(st.turn))}</b> ist am Zug ${left}`;
         const chips = st.order.map((e) => {
           const s = slotOf(e);
           const me = e === ctx.me.email ? " (du)" : "";
@@ -164,14 +249,40 @@
         turnBar.innerHTML = `<div class="lg-turn-head">${head}<span class="lg-round">Runde ${st.round}</span></div>`
           + `<div class="lg-chips">${chips}</div>`;
 
-        // Auswahl nur halten, solange sie noch gilt
+        // Inventar und Knöpfe unten
+        const inv = st.inv[ctx.me.email] || {};
+        const items = RES.map((r) => `<span class="lg-res${inv[r] ? "" : " lg-zero"}" title="${RES_NAME[r]}">`
+          + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg><b>${inv[r] || 0}</b><small>${RES_NAME[r]}</small></span>`).join("");
+        const afford = canAfford(inv, BUY_COST);
+        hud.innerHTML = `<div class="lg-inv">${items}</div>`
+          + `<div class="lg-btns">`
+          + `<button class="lg-btn lg-buy${buying ? " lg-on" : ""}" ${canAct() && afford ? "" : "disabled"} title="Neuer Dorfbewohner an deiner Hütte">+ Dorfbewohner <small>1 Fleisch</small></button>`
+          + `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>Zug beenden</button>`
+          + `</div>`;
+        hud.querySelector(".lg-buy").onclick = startBuy;
+        hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
+
+        // Hervorhebungen nur halten, solange sie noch gelten
         const p = picked && st.pieces.find((x) => x.id === picked);
-        if (!p || !mine) {
-          picked = null;
-          board.highlight([], "lg-reach");
-        } else {
-          board.highlight(reachable(board, st, p), "lg-reach");
-        }
+        if (!canAct() || (picked && (!p || isUsed(p.id)))) picked = null;
+        if (!canAct() || !afford) buying = false;
+        board.highlight(picked ? reachable(board, st, p) : [], "lg-reach");
+        board.highlight(picked ? collectable(board, p) : [], "lg-collect");
+        board.highlight(buying ? spawnCells(board, st, ctx.me.email) : [], "lg-spawn");
+        if (!picked && !buying && board.selected && pieceAt(st, board.selected.col, board.selected.row)?.owner === ctx.me.email) board.select(null);
+      }
+
+      function startBuy() {
+        if (!canAct()) return;
+        if (!canAfford(st.inv[ctx.me.email], BUY_COST)) { info.textContent = "Dafür brauchst du 1 Fleisch."; return; }
+        const free = spawnCells(board, st, ctx.me.email);
+        if (!free.length) { info.textContent = "Rund um deine Hütte ist kein Feld frei."; return; }
+        picked = null;
+        buying = !buying;
+        const hut = st.pieces.find((x) => x.kind === "hut" && x.owner === ctx.me.email);
+        board.select(buying ? board.cell(hut.col, hut.row) : null);
+        info.textContent = buying ? "Neuer Dorfbewohner: wähle ein grün markiertes Feld an deiner Hütte" : "";
+        render();
       }
 
       // Host: Stand an alle (oder einen) schicken
@@ -179,6 +290,7 @@
 
       function hostInit() {
         if (!st) st = { players: {}, order: [], pieces: [], turn: null, round: 1 };
+        normalize(st);
         syncPlayers(board, st, ctx.players);
         render();
         broadcast();
@@ -199,7 +311,7 @@
             hostInit();
           }
         } else if (data.t === "state" && from === ctx.host) {
-          st = data.state;
+          st = normalize(data.state);
           render();
         } else if (data.t === "error") {
           info.textContent = data.message;
@@ -211,10 +323,9 @@
         else render();
       });
 
-      function tryMove(cell) {
-        const move = { id: picked, col: cell.col, row: cell.row };
-        picked = null;
-        board.select(null);
+      // Aktion ausführen (Host) bzw. an den Host schicken
+      function send(move) {
+        clearPick();
         info.textContent = "";
         if (ctx.isHost) {
           const err = applyMove(board, st, ctx.me.email, move);
@@ -223,39 +334,54 @@
           broadcast();
         } else {
           ctx.send({ t: "move", ...move }, ctx.host);
+          render();
         }
       }
 
       board.on("click", (c) => {
         if (!st) return;
         const p = pieceAt(st, c.col, c.row);
-        const myTurn = st.turn === ctx.me.email;
+        const mine = myTurn();
 
-        // Zielfeld für den ausgewählten Dorfbewohner?
-        if (picked && myTurn && !p) {
+        // Feld für den gekauften Dorfbewohner?
+        if (buying && canAct()) {
+          if (has(spawnCells(board, st, ctx.me.email), c.col, c.row)) return send({ a: "buy", col: c.col, row: c.row });
+          if (!(p && p.kind === "hut" && p.owner === ctx.me.email)) { buying = false; }
+        }
+
+        // Ziel für den ausgewählten Dorfbewohner: laufen oder einsammeln
+        if (picked && canAct()) {
           const me = st.pieces.find((x) => x.id === picked);
-          if (me && reachable(board, st, me).includes(c)) return tryMove(c);
+          if (me && !p && has(reachable(board, st, me), c.col, c.row)) return send({ a: "walk", id: picked, col: c.col, row: c.row });
+          if (me && has(collectable(board, me), c.col, c.row)) return send({ a: "collect", id: picked, col: c.col, row: c.row });
         }
 
         // Nicht am Zug: eigene Figuren sind gesperrt
-        if (p && p.owner === ctx.me.email && !myTurn) {
-          picked = null;
-          board.select(null);
-          info.textContent = st.turn ? `${nameOf(st.turn)} ist am Zug – du kannst gerade nichts bewegen.` : "";
+        if (p && p.owner === ctx.me.email && !mine) {
+          clearPick();
+          info.textContent = st.turn ? `${nameOf(st.turn)} ist am Zug – du kannst gerade nichts machen.` : "";
           render();
           return;
         }
+
+        // Eigene Hütte anklicken = Dorfbewohner kaufen
+        if (p && p.kind === "hut" && p.owner === ctx.me.email && mine) return startBuy();
 
         // Eigenen Dorfbewohner anklicken = auswählen (nochmal = abwählen)
-        if (p && p.kind === "villager" && p.owner === ctx.me.email && myTurn && picked !== p.id) {
-          picked = p.id;
-          board.select(c);
-          info.textContent = "Dorfbewohner: wähle ein blau markiertes Feld";
+        if (p && p.kind === "villager" && p.owner === ctx.me.email && mine && picked !== p.id) {
+          buying = false;
+          if (st.actions <= 0) info.textContent = "Du hast keine Aktionen mehr – beende deinen Zug.";
+          else if (isUsed(p.id)) info.textContent = "Dieser Dorfbewohner war in diesem Zug schon dran.";
+          else {
+            picked = p.id;
+            board.select(c);
+            info.textContent = "Dorfbewohner: blau = laufen, gold = einsammeln";
+          }
           render();
           return;
         }
 
-        picked = null;
+        clearPick();
         const same = board.selected === c;
         board.select(same ? null : c);
         info.textContent = same ? ""
@@ -276,6 +402,7 @@
         board.destroy();
         info.remove();
         turnBar.remove();
+        hud.remove();
       };
     },
   };
