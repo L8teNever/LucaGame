@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LucaGame</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M50 6 88 28v44L50 94 12 72V28z' fill='%237c5cff'/><path d='M50 30 68 40v20L50 70 32 60V40z' fill='%23fff' opacity='.9'/></svg>">
   <link rel="stylesheet" href="/app.css?v=__V__">
 </head>
 <body>
   <div id="app">
     <!-- Linke Spalte: ich + alle Spieler -->
     <aside id="sidebar">
-      <div class="brand">🎮 <span>LucaGame</span></div>
+      <div class="brand"><span class="brand-logo"><i data-icon="logo"></i></span><span>LucaGame</span></div>
 
       <div id="me" class="me-card">
         <div class="avatar" id="me-avatar">?</div>
@@ -19,10 +19,10 @@
           <div class="me-name" id="me-name" title="Klicken zum Umbenennen">…</div>
           <div class="me-mail" id="me-mail"></div>
         </div>
-        <button class="icon-btn" id="rename-btn" title="Namen ändern">✏️</button>
+        <button class="icon-btn" id="rename-btn" title="Namen ändern"><i data-icon="pencil"></i></button>
       </div>
 
-      <div class="search">
+      <div class="search"><i data-icon="search"></i>
         <input id="search" type="search" placeholder="Spieler suchen…" autocomplete="off">
       </div>
 
@@ -35,7 +35,7 @@
 
       <div class="sidebar-foot">
         <span id="conn-state" class="conn conn-off">Verbinde…</span>
-        <a href="/cdn-cgi/access/logout" class="logout">Abmelden</a>
+        <a href="/cdn-cgi/access/logout" class="logout"><i data-icon="logout"></i>Abmelden</a>
       </div>
     </aside>
 
@@ -44,11 +44,12 @@
       <!-- Keine Lobby -->
       <section id="view-home" class="view">
         <div class="hero">
-          <h1>Hey <span id="hero-name"></span> 👋</h1>
+          <div class="hero-logo"><i data-icon="logo"></i></div>
+          <h1>Hey <span id="hero-name"></span></h1>
           <p>Erstell ein Spiel und lade Leute aus der Liste links ein.</p>
           <form id="create-form" class="create-form">
             <input id="lobby-name" maxlength="40" placeholder="Name des Spiels (optional)">
-            <button class="btn primary big" type="submit">＋ Neues Spiel</button>
+            <button class="btn primary big" type="submit"><i data-icon="plus"></i>Neues Spiel</button>
           </form>
           <p class="hint">Tipp: <kbd>N</kbd> erstellt sofort ein Spiel.</p>
         </div>
@@ -62,8 +63,8 @@
             <h2 id="lobby-title"></h2>
           </div>
           <div class="lobby-actions">
-            <button class="btn ghost" id="leave-btn">Verlassen</button>
-            <button class="btn primary" id="start-btn">▶ Spiel starten</button>
+            <button class="btn ghost" id="leave-btn"><i data-icon="logout"></i>Verlassen</button>
+            <button class="btn primary" id="start-btn"><i data-icon="play"></i>Spiel starten</button>
           </div>
         </header>
 
@@ -84,11 +85,14 @@
       <!-- Spiel läuft -->
       <section id="view-game" class="view hidden">
         <header class="game-bar">
-          <div class="game-title"><span class="live-dot"></span><span id="game-title"></span></div>
+          <div class="game-left">
+            <button class="icon-btn" id="side-btn" title="Spielerliste ein-/ausblenden (Taste B)"><i data-icon="sidebar"></i></button>
+            <div class="game-title"><span class="live-dot"></span><span id="game-title"></span></div>
+          </div>
           <div class="game-players" id="game-players"></div>
-          <div>
-            <button class="btn ghost small" id="end-btn">Spiel beenden</button>
-            <button class="btn ghost small" id="game-leave-btn">Verlassen</button>
+          <div class="game-actions">
+            <button class="btn ghost small" id="end-btn"><i data-icon="flag"></i>Spiel beenden</button>
+            <button class="btn ghost small" id="game-leave-btn"><i data-icon="logout"></i>Verlassen</button>
           </div>
         </header>
         <div id="game-root"></div>
@@ -112,6 +116,7 @@
     </form>
   </dialog>
 
+  <script src="/icons.js?v=__V__"></script>
   <script src="/game/board.js?v=__V__"></script>
   <script src="/game/game.js?v=__V__"></script>
   <script src="/app.js?v=__V__"></script>

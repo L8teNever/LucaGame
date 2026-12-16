@@ -173,9 +173,9 @@
       let action = "";
       if (members.has(u.email)) action = `<span class="badge">Dabei</span>`;
       else if (canInvite && invited.has(u.email))
-        action = `<button class="btn small ghost invite-btn pending" data-cancel="${esc(u.email)}" title="Einladung zurückziehen">Eingeladen ✕</button>`;
+        action = `<button class="btn small ghost invite-btn pending" data-cancel="${esc(u.email)}" title="Einladung zurückziehen">Eingeladen ${Icon("x")}</button>`;
       else if (canInvite)
-        action = `<button class="btn small primary invite-btn" data-invite="${esc(u.email)}">Einladen</button>`;
+        action = `<button class="btn small primary invite-btn" data-invite="${esc(u.email)}">${Icon("userPlus")}Einladen</button>`;
       return `<li class="user-item ${u.online ? "" : "offline"}">
         ${avatar(u)}
         <div class="user-meta">
@@ -198,6 +198,7 @@
     for (const v of ["home", "lobby", "game"]) $(`view-${v}`).classList.toggle("hidden", v !== view);
     setUrl(view === "game" && l.game_id ? `/spiel/${l.game_id}` : "/");
 
+    $("app").classList.toggle("in-game", view === "game");
     if (view !== "game") unmountGame();
     if (!l) {
       updateTitle();
@@ -215,7 +216,7 @@
             <div class="user-name">${esc(u.name)}${u.email === state.me?.email ? " (du)" : ""}</div>
             <div class="user-sub">${u.online ? "bereit" : "offline …"}</div>
           </div>
-          ${u.email === l.host ? `<span class="badge">👑 Host</span>` : ""}
+          ${u.email === l.host ? `<span class="badge">${Icon("crown")}Host</span>` : ""}
           ${host && u.email !== l.host ? `<button class="btn small danger" data-kick="${esc(u.email)}">Entfernen</button>` : ""}
         </li>`)
         .join("");
@@ -228,7 +229,7 @@
             <div class="user-sub">${u.online ? "wartet auf Antwort" : "offline – sieht es beim nächsten Besuch"}</div>
           </div>
           <span class="badge wait">Eingeladen</span>
-          <button class="btn small ghost" data-cancel="${esc(u.email)}" title="Zurückziehen">✕</button>
+          <button class="btn small ghost" data-cancel="${esc(u.email)}" title="Zurückziehen">${Icon("x")}</button>
         </li>`)
         .join("");
       $("invited-empty").classList.toggle("hidden", l.invited.length > 0);
@@ -256,7 +257,7 @@
     const box = $("invites");
     box.innerHTML = state.invites
       .map((i) => `<div class="invite-card">
-        <div class="title">🎮 ${esc(i.from_name)} lädt dich ein</div>
+        <div class="title">${Icon("gamepad")}${esc(i.from_name)} lädt dich ein</div>
         <div class="sub">„${esc(i.lobby_name)}“ · ${i.members} Spieler drin${i.running ? " · läuft schon" : ""}</div>
         <div class="actions">
           <button class="btn small ghost" data-decline="${esc(i.lobby_id)}">Ablehnen</button>
@@ -358,6 +359,13 @@
   });
 
   $("start-btn").onclick = () => send({ type: "start_game" });
+  // Im Spiel ist die Spielerliste eingeklappt; der Knopf oben links klappt sie auf
+  const toggleSide = () => $("app").classList.toggle("side-open");
+  $("side-btn").onclick = toggleSide;
+  // Klick aufs Spiel klappt die Liste wieder zu
+  $("main").addEventListener("pointerdown", (e) => {
+    if (!e.target.closest("#side-btn")) $("app").classList.remove("side-open");
+  });
   $("end-btn").onclick = () => send({ type: "end_game" });
   $("leave-btn").onclick = () => send({ type: "leave_lobby" });
   $("game-leave-btn").onclick = () => {
@@ -389,6 +397,9 @@
     if (e.key === "n" && !state.lobby) {
       e.preventDefault();
       send({ type: "create_lobby", name: null });
+    } else if (e.key === "b" && state.lobby?.status === "running") {
+      e.preventDefault();
+      toggleSide();
     } else if (e.key === "/") {
       e.preventDefault();
       $("search").focus();

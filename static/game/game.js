@@ -240,7 +240,7 @@
     odd: [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]],
   };
   const DIR_NAME = ["nach oben", "nach unten", "nach links oben", "nach links unten", "nach rechts oben", "nach rechts unten"];
-  const DIR_ARROW = ["↑", "↓", "↖", "↙", "↗", "↘"];
+  const DIR_DEG = [0, 180, -60, -120, 60, 120]; // Pfeil-Drehung je Richtung
   const stepCell = (board, p, d) => {
     const [dc, dr] = (p.col % 2 === 0 ? DIRS.even : DIRS.odd)[d];
     return board.cell(p.col + dc, p.row + dr) || null;
@@ -386,7 +386,13 @@
     // Regeln ohne Oberfläche (für Tests)
     rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf },
     mount(root, ctx) {
-      const board = window.LucaBoard.create(root);
+      // Links das Spielfeld, rechts das Seitenpanel (Zug, Spieler, Rohstoffe, Bauen)
+      root.classList.add("lg-wrap");
+      const stage = document.createElement("div");
+      const side = document.createElement("aside");
+      side.className = "lg-side";
+      root.append(stage, side);
+      const board = window.LucaBoard.create(stage);
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
 
       const info = document.createElement("div");
@@ -398,7 +404,8 @@
       const menu = document.createElement("div");
       menu.className = "lg-menu";
       menu.hidden = true;
-      root.append(info, turnBar, hud, menu);
+      stage.append(info, menu);
+      side.append(turnBar, hud);
 
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählte eigene Figur (id)
@@ -437,15 +444,20 @@
         board.select(null);
       }
 
-      const button = (cls, label, cost, ok, lock) =>
-        `<button class="lg-btn ${cls}${placing && cls.split(" ")[1] === placing.kind ? " lg-on" : ""}" ${ok ? "" : "disabled"}${lock ? ` title="${esc(lock)}"` : ""}>`
-        + `${lock ? "🔒 " : ""}${label}${cost ? ` <small>${costText(cost)}</small>` : ""}</button>`;
+      const icon = (n, extra) => window.Icon?.(n, extra) || "";
+      // Kosten als kleine Rohstoff-Symbole; fehlende rot
+      const costIcons = (cost, inv = {}) => `<span class="lg-cost" title="${esc(costText(cost))}">`
+        + Object.entries(cost).map(([r, n]) => `<span class="lg-c${(inv[r] || 0) < n ? " lg-short" : ""}">`
+          + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg>${n}</span>`).join("") + "</span>";
+      const button = (cls, label, cost, ok, lock, inv) =>
+        `<button class="lg-btn lg-act ${cls}${placing && cls.split(" ")[1] === placing.kind ? " lg-on" : ""}" ${ok ? "" : "disabled"}${lock ? ` title="${esc(lock)}"` : ""}>`
+        + `<span class="lg-act-ic">${icon(lock ? "lock" : "hammer")}</span><span class="lg-act-txt">${label}${cost ? costIcons(cost, inv) : ""}</span></button>`;
 
       function render() {
         for (const id of drawn) board.remove(id);
         drawn.clear();
         if (!st) {
-          turnBar.textContent = "Spielstand wird geladen …";
+          turnBar.innerHTML = `<div class="lg-sec-title">Spiel</div><div class="lg-muted">Spielstand wird geladen …</div>`;
           hud.innerHTML = "";
           return;
         }
@@ -479,43 +491,51 @@
         const slot = st.turn ? slotOf(st.turn) : null;
         turnBar.classList.toggle("lg-mine", mine);
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
-        const left = `<span class="lg-actions">${"●".repeat(Math.max(0, st.actions))}<i>${"●".repeat(ACTIONS - Math.max(0, st.actions))}</i> ${st.actions}/${ACTIONS} Aktionen</span>`;
-        const head = !st.turn ? "" : mine
-          ? `<b>Du bist am Zug</b> ${left}`
-          : `<b>${esc(nameOf(st.turn))}</b> ist am Zug ${left}`;
-        const chips = st.order.map((e) => {
+        const n = Math.max(0, st.actions);
+        const pips = `<div class="lg-pips">${Array.from({ length: ACTIONS }, (_, i) => `<i${i < n ? " class=\"on\"" : ""}></i>`).join("")}</div>`;
+        const head = !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
+        const rows = st.order.map((e) => {
           const s = slotOf(e);
-          const you = e === me ? " (du)" : "";
-          return `<span class="lg-chip${e === st.turn ? " lg-now" : ""}" style="--c:${s.color}" title="${AGES[st.players[e].age || 0]}">${esc(nameOf(e))}${you}</span>`;
+          const now = e === st.turn;
+          return `<li class="lg-pl${now ? " lg-now" : ""}" style="--c:${s.color}"><span class="lg-pl-dot"></span>`
+            + `<span class="lg-pl-name">${esc(nameOf(e))}${e === me ? " <small>(du)</small>" : ""}</span>`
+            + `<span class="lg-pl-age">${AGES[st.players[e].age || 0]}</span></li>`;
         }).join("");
         const stuck = st.turn && st.stuck === st.turnNo;
         if (stuck && !deadlines.has(st.stuck)) deadlines.set(st.stuck, Date.now() + AUTO_END * 1000);
-        turnBar.innerHTML = `<div class="lg-turn-head">${head}<span class="lg-round">Runde ${st.round}</span></div>`
-          + (stuck ? `<div class="lg-auto">${mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></div>` : "")
-          + `<div class="lg-chips">${chips}</div>`;
+        turnBar.innerHTML = `<div class="lg-sec lg-turnbox">`
+          + `<div class="lg-sec-title"><span>Runde ${st.round}</span><span>${n}/${ACTIONS} Aktionen</span></div>`
+          + `<div class="lg-turn-who">${head}</div>${pips}`
+          + (stuck ? `<div class="lg-auto">${icon("clock")}<span>${mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></span></div>` : "")
+          + `</div><div class="lg-sec"><div class="lg-sec-title"><span>Spieler</span></div><ul class="lg-players">${rows}</ul></div>`;
         tick();
 
         // Inventar und Knöpfe unten
         const inv = st.inv[me] || {};
         const age = st.players[me]?.age || 0;
-        const items = RES.map((r) => `<span class="lg-res${inv[r] ? "" : " lg-zero"}" title="${RES_NAME[r]}">`
-          + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg><b>${inv[r] || 0}</b><small>${RES_NAME[r]}</small></span>`).join("");
+        const items = RES.map((r) => `<div class="lg-res${inv[r] ? "" : " lg-zero"}" title="${RES_NAME[r]}">`
+          + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg><span><b>${inv[r] || 0}</b><small>${RES_NAME[r]}</small></span></div>`).join("");
         const bLock = (k) => (st.players[me] ? buildable(st, me, k) : "");
         const uLock = (k) => (st.players[me] ? buyable(st, me, k) : "");
         const ok = (cost, lock) => mine && !lock && canAfford(inv, cost);
         const btns = [];
         if (!st.pieces.some((p) => p.owner === me && p.kind === "village"))
-          btns.push(button("lg-build village", "Dorf bauen", BUILDINGS.village.cost, ok(BUILDINGS.village.cost, bLock("village"))));
-        btns.push(button("lg-build barracks", "Kaserne bauen", BUILDINGS.barracks.cost, ok(BUILDINGS.barracks.cost, bLock("barracks")), age < 1 ? bLock("barracks") : ""));
-        btns.push(`<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>Zug beenden</button>`);
+          btns.push(button("lg-build village", "Dorf bauen", BUILDINGS.village.cost, ok(BUILDINGS.village.cost, bLock("village")), "", inv));
+        btns.push(button("lg-build barracks", "Kaserne bauen", BUILDINGS.barracks.cost, ok(BUILDINGS.barracks.cost, bLock("barracks")), age < 1 ? bLock("barracks") : "", inv));
+        const endBtn = `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>${icon("skip")}Zug beenden</button>`;
         // Gruppe: Richtungsknöpfe
         const gp = groupPieces();
         const gBar = gp.length > 1
-          ? `<div class="lg-group"><span><b>${gp.length}</b> ausgewählt</span><div class="lg-dirs">${[2, 0, 4, 3, 1, 5]
-            .map((d) => `<button class="lg-btn lg-dir" data-dir="${d}" title="Alle ${DIR_NAME[d]} (Taste ${"WSQAED"[d]})" ${mine && st.actions > 0 && groupCanGo(board, st, gp, d) ? "" : "disabled"}>${DIR_ARROW[d]}</button>`).join("")}</div>`
-            + `<button class="lg-btn lg-ungroup" title="Esc">✕</button></div>`
+          ? `<div class="lg-sec lg-group"><div class="lg-sec-title"><span>${gp.length} Figuren ausgewählt</span>`
+            + `<button class="lg-ungroup" title="Auswahl aufheben (Esc)">${icon("x")}</button></div><div class="lg-dirs">${[2, 0, 4, 3, 1, 5]
+            .map((d) => `<button class="lg-btn lg-dir" data-dir="${d}" title="Alle ${DIR_NAME[d]} (Taste ${"WSQAED"[d]})" ${mine && st.actions > 0 && groupCanGo(board, st, gp, d) ? "" : "disabled"}>`
+              + `${icon("arrow", ` style="transform:rotate(${DIR_DEG[d]}deg)"`)}</button>`).join("")}</div></div>`
           : "";
-        hud.innerHTML = gBar + `<div class="lg-age">${AGES[age]}</div><div class="lg-inv">${items}</div><div class="lg-btns">${btns.join("")}</div>`;
+        hud.innerHTML = gBar
+          + `<div class="lg-sec"><div class="lg-sec-title"><span>Rohstoffe</span></div><div class="lg-inv">${items}</div></div>`
+          + `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen</span></div><div class="lg-btns">${btns.join("")}</div>`
+          + `<p class="lg-tip">Einheiten kaufst du per Klick auf Hütte, Dorf oder Kaserne.</p></div>`
+          + `<div class="lg-foot">${endBtn}</div>`;
         hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
         hud.querySelectorAll(".lg-dir").forEach((b) => { b.onclick = () => groupMove(+b.dataset.dir); });
@@ -581,9 +601,9 @@
           const why = !canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : !free ? "Rundherum ist kein Feld frei." : "";
           return `<button class="lg-btn lg-menu-buy" data-unit="${u}" ${why ? "disabled" : ""} title="${esc(why)}">`
             + `<svg viewBox="-20 -20 40 40">${ART[u](slotOf(me))}</svg>`
-            + `<span>${BUY_LABEL[u]}<small>${costText(cost)}</small></span></button>`;
+            + `<span>${BUY_LABEL[u]}${costIcons(cost, inv)}</span></button>`;
         }).join("");
-        menu.innerHTML = `<div class="lg-menu-head" style="--c:${slotOf(me).color}">${LABEL[b.kind]}<button class="lg-menu-x" title="Schließen">×</button></div>${rows}`;
+        menu.innerHTML = `<div class="lg-menu-head" style="--c:${slotOf(me).color}">${LABEL[b.kind]}<button class="lg-menu-x" title="Schließen">${icon("x")}</button></div>${rows}`;
         menu.querySelector(".lg-menu-x").onclick = () => { closeMenu(); render(); };
         menu.querySelectorAll(".lg-menu-buy").forEach((btn) => {
           btn.onclick = () => {
@@ -763,7 +783,7 @@
           if (group.length < 2) group = [];
           board.select(null);
           info.textContent = group.length > 1
-            ? `${group.length} Figuren: blau anklicken oder Pfeil unten wählen – alle laufen einen Schritt in die Richtung`
+            ? `${group.length} Figuren: blau anklicken oder Pfeil rechts wählen – alle laufen einen Schritt in die Richtung`
             : "";
           render();
           return;
@@ -825,8 +845,8 @@
                 ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
                   : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
                   : "Fußsoldat: blau = laufen, rot = angreifen")
-                : done ? "Schon dran gewesen – er kann aber noch bauen (Knöpfe unten)"
-                : "Dorfbewohner: blau = laufen, gold = einsammeln, unten bauen";
+                : done ? "Schon dran gewesen – er kann aber noch bauen (rechts unter „Bauen“)"
+                : "Dorfbewohner: blau = laufen, gold = einsammeln, rechts bauen";
           }
           render();
           return;
