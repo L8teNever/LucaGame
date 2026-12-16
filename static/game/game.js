@@ -150,10 +150,19 @@
         }
         const mine = st.turn === ctx.me.email;
         const slot = st.turn ? slotOf(st.turn) : null;
-        turnBar.innerHTML = !st.turn ? "" : mine
-          ? `<b style="color:${slot.color}">Du bist am Zug</b> · klick deinen Dorfbewohner an`
-          : `<b style="color:${slot.color}">${nameOf(st.turn)}</b> ist am Zug`;
-        turnBar.insertAdjacentHTML("beforeend", ` <span class="lg-round">Runde ${st.round}</span>`);
+        const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+        turnBar.classList.toggle("lg-mine", mine);
+        turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
+        const head = !st.turn ? "" : mine
+          ? `<b>Du bist am Zug</b> · klick deinen Dorfbewohner an`
+          : `<b>${esc(nameOf(st.turn))}</b> ist am Zug · warte, bis du dran bist`;
+        const chips = st.order.map((e) => {
+          const s = slotOf(e);
+          const me = e === ctx.me.email ? " (du)" : "";
+          return `<span class="lg-chip${e === st.turn ? " lg-now" : ""}" style="--c:${s.color}">${esc(nameOf(e))}${me}</span>`;
+        }).join("");
+        turnBar.innerHTML = `<div class="lg-turn-head">${head}<span class="lg-round">Runde ${st.round}</span></div>`
+          + `<div class="lg-chips">${chips}</div>`;
 
         // Auswahl nur halten, solange sie noch gilt
         const p = picked && st.pieces.find((x) => x.id === picked);
@@ -226,6 +235,15 @@
         if (picked && myTurn && !p) {
           const me = st.pieces.find((x) => x.id === picked);
           if (me && reachable(board, st, me).includes(c)) return tryMove(c);
+        }
+
+        // Nicht am Zug: eigene Figuren sind gesperrt
+        if (p && p.owner === ctx.me.email && !myTurn) {
+          picked = null;
+          board.select(null);
+          info.textContent = st.turn ? `${nameOf(st.turn)} ist am Zug – du kannst gerade nichts bewegen.` : "";
+          render();
+          return;
         }
 
         // Eigenen Dorfbewohner anklicken = auswählen (nochmal = abwählen)
