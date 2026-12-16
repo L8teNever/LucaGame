@@ -75,6 +75,7 @@ pub struct InviteView {
     pub from_email: String,
     pub from_name: String,
     pub members: usize,
+    pub running: bool,
 }
 
 // ---------- Zustand ----------
@@ -91,6 +92,8 @@ struct Lobby {
     host: String,
     members: Vec<String>,
     invited: Vec<String>,
+    /// eingeladene Mail -> wer eingeladen hat
+    invited_by: HashMap<String, String>,
     status: Status,
 }
 
@@ -254,6 +257,7 @@ impl Hub {
                         host: me.to_string(),
                         members: vec![me.to_string()],
                         invited: vec![],
+                        invited_by: HashMap::new(),
                         status: Status::Waiting,
                     },
                 );
@@ -264,14 +268,12 @@ impl Hub {
 
             ClientMsg::Invite { email } => {
                 let target = email.trim().to_lowercase();
-                let lid = host_lobby(g, me)?;
+                // Jeder im Spiel darf einladen, auch wenn es schon laeuft.
+                let lid = g.user_lobby.get(me).cloned().ok_or("Du bist in keinem Spiel.")?;
                 if !g.users.contains_key(&target) {
                     return Err("Diesen Nutzer gibt es nicht.".into());
                 }
                 let lobby = g.lobbies.get_mut(&lid).unwrap();
-                if lobby.status != Status::Waiting {
-                    return Err("Das Spiel läuft schon.".into());
-                }
                 if lobby.members.contains(&target) {
                     return Err("Ist schon in deiner Lobby.".into());
                 }
@@ -279,14 +281,17 @@ impl Hub {
                     return Err("Ist schon eingeladen.".into());
                 }
                 lobby.invited.push(target.clone());
+                lobby.invited_by.insert(target.clone(), me.to_string());
                 send_invites(g, &target);
                 send_lobby(g, &lid);
             }
 
             ClientMsg::CancelInvite { email } => {
                 let target = email.trim().to_lowercase();
-                let lid = host_lobby(g, me)?;
-                g.lobbies.get_mut(&lid).unwrap().invited.retain(|e| *e != target);
+                let lid = g.user_lobby.get(me).cloned().ok_or("Du bist in keinem Spiel.")?;
+                let lobby = g.lobbies.get_mut(&lid).unwrap();
+                lobby.invited.retain(|e| *e != target);
+                lobby.invited_by.remove(&target);
                 send_invites(g, &target);
                 send_lobby(g, &lid);
             }
@@ -296,16 +301,18 @@ impl Hub {
                 if !lobby.invited.iter().any(|e| e == me) {
                     return Err("Du bist nicht (mehr) eingeladen.".into());
                 }
-                if lobby.status != Status::Waiting {
-                    return Err("Das Spiel hat schon begonnen.".into());
-                }
                 if g.user_lobby.contains_key(me) {
                     leave_lobby(g, me, None);
                 }
                 // Die alte Lobby koennte diese gewesen sein und nun geschlossen sein.
                 let lobby = g.lobbies.get_mut(&lobby_id).ok_or("Die Lobby gibt es nicht mehr.")?;
                 lobby.invited.retain(|e| e != me);
+                lobby.invited_by.remove(me);
                 lobby.members.push(me.to_string());
+                let msg = format!("{} ist dazugekommen.", display_name(g, me));
+                for m in g.lobbies[&lobby_id].members.iter().filter(|m| *m != me) {
+                    send_user(g, m, &ServerMsg::Info { message: msg.clone() });
+                }
                 g.user_lobby.insert(me.to_string(), lobby_id.clone());
                 send_invites(g, me);
                 send_lobby(g, &lobby_id);
@@ -315,9 +322,9 @@ impl Hub {
             ClientMsg::DeclineInvite { lobby_id } => {
                 if let Some(lobby) = g.lobbies.get_mut(&lobby_id) {
                     lobby.invited.retain(|e| e != me);
-                    let host = lobby.host.clone();
+                    let by = lobby.invited_by.remove(me).unwrap_or_else(|| lobby.host.clone());
                     let msg = format!("{} hat die Einladung abgelehnt.", display_name(g, me));
-                    send_user(g, &host, &ServerMsg::Info { message: msg });
+                    send_user(g, &by, &ServerMsg::Info { message: msg });
                     send_lobby(g, &lobby_id);
                 }
                 send_invites(g, me);
@@ -352,10 +359,8 @@ impl Hub {
                     return Err(format!("Mindestens {} Spieler nötig.", self.min_players));
                 }
                 lobby.status = Status::Running;
-                let invited = std::mem::take(&mut lobby.invited);
-                for e in &invited {
-                    send_invites(g, e);
-                }
+                // Offene Einladungen bleiben gueltig: man kann spaeter einsteigen.
+                refresh_invitees(g, &lid);
                 send_lobby(g, &lid);
                 broadcast_users(g);
             }
@@ -483,13 +488,17 @@ fn lobby_view(g: &Inner, lid: &str) -> Option<LobbyView> {
 fn invites_for(g: &Inner, email: &str) -> Vec<InviteView> {
     g.lobbies
         .values()
-        .filter(|l| l.status == Status::Waiting && l.invited.iter().any(|e| e == email))
-        .map(|l| InviteView {
-            lobby_id: l.id.clone(),
-            lobby_name: l.name.clone(),
-            from_email: l.host.clone(),
-            from_name: display_name(g, &l.host),
-            members: l.members.len(),
+        .filter(|l| l.invited.iter().any(|e| e == email))
+        .map(|l| {
+            let by = l.invited_by.get(email).unwrap_or(&l.host);
+            InviteView {
+                lobby_id: l.id.clone(),
+                lobby_name: l.name.clone(),
+                from_email: by.clone(),
+                from_name: display_name(g, by),
+                members: l.members.len(),
+                running: l.status == Status::Running,
+            }
         })
         .collect()
 }

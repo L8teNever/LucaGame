@@ -147,7 +147,7 @@
   function renderUsers() {
     const q = state.search.toLowerCase();
     const lobby = state.lobby;
-    const canInvite = isHost() && lobby.status === "waiting";
+    const canInvite = !!lobby; // jeder im Spiel, auch wenn es schon läuft
     const invited = new Set(lobby ? lobby.invited.map((u) => u.email) : []);
     const members = new Set(lobby ? lobby.members.map((u) => u.email) : []);
 
@@ -214,7 +214,7 @@
             <div class="user-sub">${u.online ? "wartet auf Antwort" : "offline – sieht es beim nächsten Besuch"}</div>
           </div>
           <span class="badge wait">Eingeladen</span>
-          ${host ? `<button class="btn small ghost" data-cancel="${esc(u.email)}" title="Zurückziehen">✕</button>` : ""}
+          <button class="btn small ghost" data-cancel="${esc(u.email)}" title="Zurückziehen">✕</button>
         </li>`)
         .join("");
       $("invited-empty").classList.toggle("hidden", l.invited.length > 0);
@@ -243,10 +243,10 @@
     box.innerHTML = state.invites
       .map((i) => `<div class="invite-card">
         <div class="title">🎮 ${esc(i.from_name)} lädt dich ein</div>
-        <div class="sub">„${esc(i.lobby_name)}“ · ${i.members} Spieler drin</div>
+        <div class="sub">„${esc(i.lobby_name)}“ · ${i.members} Spieler drin${i.running ? " · läuft schon" : ""}</div>
         <div class="actions">
           <button class="btn small ghost" data-decline="${esc(i.lobby_id)}">Ablehnen</button>
-          <button class="btn small primary" data-accept="${esc(i.lobby_id)}">Annehmen</button>
+          <button class="btn small primary" data-accept="${esc(i.lobby_id)}">${i.running ? "Einsteigen" : "Annehmen"}</button>
         </div>
       </div>`)
       .join("");
