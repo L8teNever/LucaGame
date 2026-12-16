@@ -277,3 +277,10 @@ dialog input:focus { border-color: var(--accent); }
 .lg-menu-buy svg { width: 28px; height: 28px; flex: none; }
 .lg-menu-buy span { display: flex; flex-direction: column; }
 .lg-menu-buy small { margin-left: 0; }
+/* Mehrfachauswahl */
+.lg-board .lg-group-sel { fill: rgba(255, 214, 0, .22); stroke: #ffb300; stroke-width: 3; }
+.lg-group { display: flex; align-items: center; gap: 8px; width: 100%; justify-content: center; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+.lg-group b { color: #b45309; }
+.lg-dirs { display: grid; grid-template-columns: repeat(3, 30px); gap: 3px; }
+.lg-dir { padding: 3px 0; font-size: 15px; line-height: 1.1; background: #2563eb; }
+.lg-ungroup { padding: 6px 10px; background: #6b7280; }

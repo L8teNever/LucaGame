@@ -233,6 +233,46 @@
     news(st, `${LABEL.soldier} von ${st.names?.[soldier.owner] || soldier.owner} hat einen ${LABEL.villager} von ${st.names?.[victim.owner] || victim.owner} getötet.`);
   }
 
+  // ---------- Richtungen (Sechseck, Spalten versetzt) ----------
+  // Reihenfolge: oben, unten, links oben, links unten, rechts oben, rechts unten
+  const DIRS = {
+    even: [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]],
+    odd: [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]],
+  };
+  const DIR_NAME = ["nach oben", "nach unten", "nach links oben", "nach links unten", "nach rechts oben", "nach rechts unten"];
+  const DIR_ARROW = ["↑", "↓", "↖", "↙", "↗", "↘"];
+  const stepCell = (board, p, d) => {
+    const [dc, dr] = (p.col % 2 === 0 ? DIRS.even : DIRS.odd)[d];
+    return board.cell(p.col + dc, p.row + dr) || null;
+  };
+  const dirOf = (board, p, c) => [0, 1, 2, 3, 4, 5].find((d) => stepCell(board, p, d) === c) ?? -1;
+  // Welche der Figuren kann in Richtung d einen Schritt gehen (vordere zuerst)?
+  function groupOrder(board, st, units, d) {
+    const mid = board.cell(12, 12), n = stepCell(board, mid, d);
+    const [mx, my] = board.center(mid), [nx, ny] = board.center(n);
+    const dot = (p) => { const [x, y] = board.center(board.cell(p.col, p.row)); return x * (nx - mx) + y * (ny - my); };
+    return [...units].sort((a, b) => dot(b) - dot(a));
+  }
+  // Einfache Vorschau ohne Kettenbewegung (für die Knöpfe)
+  const groupCanGo = (board, st, units, d) =>
+    units.some((p) => { const t = stepCell(board, p, d); return t && has(reachable(board, st, p), t.col, t.row); })
+    || units.some((p) => { const t = stepCell(board, p, d); return t && units.some((u) => u.col === t.col && u.row === t.row) && canWalk(st, p); });
+
+  // Figur einen Schritt laufen lassen (Prüfung vorher). Fußsoldaten greifen danach ggf. an.
+  function walkStep(board, st, p, col, row) {
+    p.col = col;
+    p.row = row;
+    st.actions -= 1;
+    if (p.kind === "soldier") {
+      // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
+      // mehrere -> der Spieler wählt, keiner -> fertig
+      const t = targets(board, st, p);
+      if (t.length === 1 && st.actions > 0) kill(st, p, t[0]);
+      else if (t.length > 1 && st.actions > 0) st.moved.push(p.id);
+      else st.used.push(p.id);
+    } else st.used.push(p.id);
+  }
+
   // Kann der Spieler in diesem Zug überhaupt noch etwas machen?
   // (laufen, einsammeln, angreifen, kaufen oder bauen)
   function canAct(board, st, who) {
@@ -254,6 +294,7 @@
   //   { a: "attack",  id, target }          Fußsoldat tötet einen Dorfbewohner daneben (1 Aktion)
   //   { a: "buy",     unit, col, row }      Einheit kaufen (keine Aktion)
   //   { a: "build",   kind, id, col, row }  Dorfbewohner baut daneben ein Gebäude (keine Aktion)
+  //   { a: "group",   ids, dir }            mehrere Figuren je einen Schritt in Richtung dir (je 1 Aktion)
   //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
     if (st.turn !== who) return "Du bist nicht am Zug.";
@@ -275,6 +316,24 @@
       const id = `${m.unit}-${who}-${st.nextId++}`;
       st.pieces.push({ id, kind: m.unit, owner: who, col: m.col, row: m.row });
       st.used.push(id); // der Neue ist erst im nächsten Zug dran
+      return null;
+    }
+
+    if (m.a === "group") {
+      if (!Number.isInteger(m.dir) || m.dir < 0 || m.dir > 5) return "Unbekannte Richtung.";
+      const units = [...new Set(Array.isArray(m.ids) ? m.ids : [])]
+        .map((id) => st.pieces.find((x) => x.id === id))
+        .filter((x) => x && x.owner === who && isUnit(x));
+      if (!units.length) return "Keine eigenen Figuren ausgewählt.";
+      if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
+      let moved = 0;
+      for (const p of groupOrder(board, st, units, m.dir)) {
+        if (st.actions <= 0) break;
+        const t = stepCell(board, p, m.dir);
+        if (t && has(reachable(board, st, p), t.col, t.row)) { walkStep(board, st, p, t.col, t.row); moved++; }
+      }
+      if (!moved) return `Keine der Figuren kann ${DIR_NAME[m.dir]} laufen.`;
+      if (st.actions <= 0) startTurn(st, nextTurn(st, who));
       return null;
     }
 
@@ -304,17 +363,7 @@
 
     if (m.a === "walk") {
       if (!has(reachable(board, st, p), m.col, m.row)) return "Dahin kann er nicht laufen.";
-      p.col = m.col;
-      p.row = m.row;
-      st.actions -= 1;
-      if (p.kind === "soldier") {
-        // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
-        // mehrere -> der Spieler wählt, keiner -> fertig
-        const t = targets(board, st, p);
-        if (t.length === 1 && st.actions > 0) kill(st, p, t[0]);
-        else if (t.length > 1 && st.actions > 0) st.moved.push(p.id);
-        else st.used.push(p.id);
-      } else st.used.push(p.id);
+      walkStep(board, st, p, m.col, m.row);
     } else if (m.a === "collect") {
       const c = board.cell(m.col, m.row);
       if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
@@ -335,7 +384,7 @@
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround, placeAround, collectable, canAct },
+    rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf },
     mount(root, ctx) {
       const board = window.LucaBoard.create(root);
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
@@ -355,6 +404,7 @@
       let picked = null;    // ausgewählte eigene Figur (id)
       let placing = null;   // { a: "buy"|"build", kind, from? } – Feld wird gerade gewählt
       let menuFor = null;   // id des Gebäudes, dessen Menü offen ist
+      let group = [];       // Mehrfachauswahl (Strg+Klick): ids eigener Figuren
       let seenNews = -1;  // -1: alte Meldungen beim Laden nicht zeigen
       let stuckTimer = null, stuckKey = null; // Host: Timer fürs automatische Zugende
       const deadlines = new Map(); // Zugnummer -> Zeitpunkt (lokale Uhr), wann der Zug endet
@@ -378,9 +428,12 @@
         return v ? placeAround(board, st, v) : [];
       }
 
+      const groupPieces = () => group.map((id) => st?.pieces.find((x) => x.id === id)).filter(Boolean);
+
       function clearPick() {
         picked = null;
         placing = null;
+        group = [];
         board.select(null);
       }
 
@@ -413,6 +466,7 @@
         if (!mine || !pp || pp.owner !== me) picked = null;
         if (!mine) placing = null;
         if (placing?.a === "build" && !picked) placing = null;
+        group = mine ? group.filter((id) => { const x = st.pieces.find((y) => y.id === id); return x && x.owner === me && canWalk(st, x); }) : [];
 
         for (const p of st.pieces) {
           const g = board.place(board.cell(p.col, p.row), ART[p.kind](slotOf(p.owner)), p.id);
@@ -454,20 +508,52 @@
           btns.push(button("lg-build village", "Dorf bauen", BUILDINGS.village.cost, ok(BUILDINGS.village.cost, bLock("village"))));
         btns.push(button("lg-build barracks", "Kaserne bauen", BUILDINGS.barracks.cost, ok(BUILDINGS.barracks.cost, bLock("barracks")), age < 1 ? bLock("barracks") : ""));
         btns.push(`<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>Zug beenden</button>`);
-        hud.innerHTML = `<div class="lg-age">${AGES[age]}</div><div class="lg-inv">${items}</div><div class="lg-btns">${btns.join("")}</div>`;
+        // Gruppe: Richtungsknöpfe
+        const gp = groupPieces();
+        const gBar = gp.length > 1
+          ? `<div class="lg-group"><span><b>${gp.length}</b> ausgewählt</span><div class="lg-dirs">${[2, 0, 4, 3, 1, 5]
+            .map((d) => `<button class="lg-btn lg-dir" data-dir="${d}" title="Alle ${DIR_NAME[d]} (Taste ${"WSQAED"[d]})" ${mine && st.actions > 0 && groupCanGo(board, st, gp, d) ? "" : "disabled"}>${DIR_ARROW[d]}</button>`).join("")}</div>`
+            + `<button class="lg-btn lg-ungroup" title="Esc">✕</button></div>`
+          : "";
+        hud.innerHTML = gBar + `<div class="lg-age">${AGES[age]}</div><div class="lg-inv">${items}</div><div class="lg-btns">${btns.join("")}</div>`;
         hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
+        hud.querySelectorAll(".lg-dir").forEach((b) => { b.onclick = () => groupMove(+b.dataset.dir); });
+        const ug = hud.querySelector(".lg-ungroup");
+        if (ug) ug.onclick = () => { group = []; info.textContent = ""; render(); };
 
         // Hervorhebungen
         const p = pickedPiece();
         const acts = mine && st.actions > 0;
         board.select(placing?.a === "buy" ? null : p ? board.cell(p.col, p.row) : board.selected && pieceAt(st, board.selected.col, board.selected.row)?.owner === me ? null : board.selected);
-        board.highlight(p && acts && !placing ? reachable(board, st, p) : [], "lg-reach");
+        const reach = gp.length > 1 && acts ? gp.flatMap((x) => reachable(board, st, x)) : p && acts && !placing ? reachable(board, st, p) : [];
+        board.highlight(reach, "lg-reach");
+        board.highlight(gp.length > 1 ? gp.map((x) => board.cell(x.col, x.row)) : [], "lg-group-sel");
         board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
         board.highlight(p && acts && !placing ? targets(board, st, p).map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
         board.highlight(placeCells(), "lg-spawn");
         renderMenu();
       }
+
+      // Alle ausgewählten Figuren einen Schritt in Richtung d
+      function groupMove(d) {
+        const gp = groupPieces();
+        if (!myTurn() || gp.length < 2) return;
+        if (!groupCanGo(board, st, gp, d)) { info.textContent = `Keine der Figuren kann ${DIR_NAME[d]} laufen.`; return; }
+        group = [];
+        send({ a: "group", ids: gp.map((x) => x.id), dir: d });
+      }
+
+      // Tastatur für die Gruppe: W/↑ oben, S/↓ unten, Q/A links oben/unten, E/D rechts oben/unten, Esc abwählen
+      const KEYS = { w: 0, arrowup: 0, s: 1, arrowdown: 1, q: 2, a: 3, e: 4, d: 5 };
+      function onKey(e) {
+        if (e.target.closest?.("input, textarea, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (!root.isConnected || groupPieces().length < 2) return;
+        const k = e.key.toLowerCase();
+        if (k === "escape") { group = []; info.textContent = ""; render(); return; }
+        if (k in KEYS) { e.preventDefault(); groupMove(KEYS[k]); }
+      }
+      document.addEventListener("keydown", onKey);
 
       // ---------- Gebäude-Menü (Hütte/Dorf: Dorfbewohner, Kaserne: Fußsoldat) ----------
       const MENU = { hut: ["villager"], village: ["villager"], barracks: ["soldier"] };
@@ -644,13 +730,38 @@
         }
       }
 
-      board.on("click", (c) => {
+      board.on("click", (c, e) => {
         if (!st) return;
         const hadMenu = menuFor;
         closeMenu();
         const p = pieceAt(st, c.col, c.row);
         const mine = myTurn();
         const sel = pickedPiece();
+
+        // Strg/⌘/Shift + Klick: eigene Figuren zur Gruppe hinzufügen/entfernen
+        if (mine && (e?.ctrlKey || e?.metaKey || e?.shiftKey) && p && p.owner === me && isUnit(p)) {
+          placing = null;
+          if (!canWalk(st, p)) { info.textContent = `Dieser ${LABEL[p.kind]} war in diesem Zug schon dran.`; return; }
+          if (sel && !group.includes(sel.id) && canWalk(st, sel)) group.push(sel.id);
+          group = group.includes(p.id) ? group.filter((id) => id !== p.id) : [...group, p.id];
+          picked = group.length === 1 ? group[0] : null;
+          if (group.length < 2) group = [];
+          board.select(null);
+          info.textContent = group.length > 1
+            ? `${group.length} Figuren: blau anklicken oder Pfeil unten wählen – alle laufen einen Schritt in die Richtung`
+            : "";
+          render();
+          return;
+        }
+
+        // Gruppe: Klick auf ein blaues Feld = alle in diese Richtung
+        const gp = mine ? groupPieces() : [];
+        if (gp.length > 1) {
+          const from = gp.find((x) => has(reachable(board, st, x), c.col, c.row))
+            || gp.find((x) => dirOf(board, x, c) >= 0);
+          if (from && !p) return groupMove(dirOf(board, from, c));
+          group = [];
+        }
 
         if (mine) {
           // Feld zum Bauen/Kaufen?
@@ -727,6 +838,7 @@
         offMsg();
         offPlayers();
         clearInterval(ticker);
+        document.removeEventListener("keydown", onKey);
         cancelAnimationFrame(raf);
         menu.remove();
         clearTimeout(stuckTimer);
