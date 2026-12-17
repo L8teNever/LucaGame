@@ -187,6 +187,30 @@
   const has = (list, col, row) => list.some((c) => c.col === col && c.row === row);
   const canAfford = (inv, cost) => Object.entries(cost).every(([r, n]) => (inv?.[r] || 0) >= n);
   const pay = (inv, cost) => { for (const [r, n] of Object.entries(cost)) inv[r] -= n; };
+  // Rohstoff-Felder mit Spielstand abgleichen: nachgewachsene Felder tragen ihren neuen Rohstoff
+  function syncTiles(board, st) {
+    for (const c of board.cells.values()) {
+      if (c.kind !== "tile") continue;
+      c.orig ??= c.type;
+      c.type = st.regrow?.[`${c.col},${c.row}`] || c.orig;
+    }
+  }
+  // Bezahlen: jeder ausgegebene Rohstoff wächst auf einem zufälligen Wüstenfeld nach (freie Felder zuerst)
+  function spend(board, st, inv, cost) {
+    pay(inv, cost);
+    st.regrow ??= {};
+    for (const [r, n] of Object.entries(cost)) {
+      for (let i = 0; i < n; i++) {
+        const free = st.desert.filter((k) => { const [col, row] = k.split(",").map(Number); return !pieceAt(st, col, row); });
+        const pool = free.length ? free : st.desert;
+        if (!pool.length) return;
+        const k = pool[Math.floor(Math.random() * pool.length)];
+        st.desert = st.desert.filter((x) => x !== k);
+        st.regrow[k] = r;
+      }
+    }
+    syncTiles(board, st);
+  }
   const isUnit = (p) => p.kind in UNITS;
   const isBuilding = (p) => p.kind in HP;
 
@@ -298,6 +322,7 @@
     st.nextId ??= 1;
     st.news ??= { n: 0, text: "" };
     st.desert ??= [];
+    st.regrow ??= {};
     st.turnNo ??= 1;
     st.stuck ??= null;
     st.cards ??= {};
@@ -463,6 +488,7 @@
   //   { a: "shoot",   id, target }          Kanone/Außenposten id schießt auf target (1 Aktion)
   //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
+    syncTiles(board, st);
     if (st.turn !== who) return "Du bist nicht am Zug.";
     const inv = st.inv[who];
 
@@ -478,7 +504,7 @@
       if (why) return why;
       if (!canAfford(inv, u.cost)) return `Dafür brauchst du ${costText(u.cost)}.`;
       if (!has(spawnCells(board, st, who, m.unit), m.col, m.row)) return "Dort kann er nicht hin.";
-      pay(inv, u.cost);
+      spend(board, st, inv, u.cost);
       const id = `${m.unit}-${who}-${st.nextId++}`;
       st.pieces.push({ id, kind: m.unit, owner: who, col: m.col, row: m.row });
       st.used.push(id); // der Neue ist erst im nächsten Zug dran
@@ -492,7 +518,7 @@
       if (lock) return lock;
       const c = CARDS[b.kind];
       if (!canAfford(inv, c.cost)) return `Dafür brauchst du ${costText(c.cost)}.`;
-      pay(inv, c.cost);
+      spend(board, st, inv, c.cost);
       st.cards[who].push({ id: `card-${st.nextId++}`, type: c.type });
       return null;
     }
@@ -503,7 +529,7 @@
       const lock = upgradeLock(st, b);
       if (lock) return lock;
       if (!canAfford(inv, WALL2.cost)) return `Dafür brauchst du ${costText(WALL2.cost)}.`;
-      pay(inv, WALL2.cost);
+      spend(board, st, inv, WALL2.cost);
       b.hp = (b.hp ?? HP.wall) + (WALL2.hp - HP.wall);
       b.level = 2;
       return null;
@@ -551,7 +577,7 @@
       if (why) return why;
       if (!canAfford(inv, b.cost)) return `Dafür brauchst du ${costText(b.cost)}.`;
       if (!has(placeAround(board, st, p), m.col, m.row)) return "Bauen geht nur auf ein freies Feld direkt neben dem Dorfbewohner (nicht auf Wüste).";
-      pay(inv, b.cost);
+      spend(board, st, inv, b.cost);
       const before = ageOf(st, who);
       st.pieces.push({ id: `${m.kind}-${who}-${st.nextId++}`, kind: m.kind, owner: who, col: m.col, row: m.row, hp: b.hp });
       const age = ageOf(st, who);
@@ -671,7 +697,8 @@
           seenNews = st.news.n;
         }
 
-        // Abgeerntete Plättchen als Wüste zeichnen
+        // Abgeerntete Plättchen als Wüste zeichnen, nachgewachsene mit neuem Rohstoff
+        syncTiles(board, st);
         for (const c of board.cells.values()) if (c.kind === "tile") board.retile(c, isDesert(st, c) ? "wueste" : null);
 
         const mine = myTurn();
