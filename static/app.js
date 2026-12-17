@@ -238,6 +238,9 @@
       start.classList.toggle("hidden", !host);
       const enough = l.members.length >= state.minPlayers;
       start.disabled = !enough;
+      const mode = $("mode-sel");
+      mode.classList.toggle("hidden", !host);
+      try { mode.value = localStorage.getItem("lg-mode") === "simon" ? "simon" : "classic"; } catch {}
       const hostName = l.members.find((u) => u.email === l.host)?.name || "der Host";
       $("lobby-hint").textContent = host
         ? enough ? "Alle da? Dann los!" : `Mindestens ${state.minPlayers} Spieler nötig – lade jemanden ein.`
@@ -359,6 +362,8 @@
   });
 
   $("start-btn").onclick = () => send({ type: "start_game" });
+  // Spielmodus merkt sich der Host lokal; das Spiel übernimmt ihn beim Start eines neuen Spiels
+  $("mode-sel").onchange = (e) => { try { localStorage.setItem("lg-mode", e.target.value); } catch {} };
   // Im Spiel ist die Spielerliste eingeklappt; der Knopf oben links klappt sie auf
   const toggleSide = () => $("app").classList.toggle("side-open");
   $("side-btn").onclick = toggleSide;

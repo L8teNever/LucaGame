@@ -35,6 +35,7 @@
     lehm: "Lehm", stein: "Steinmine", eisen: "Eisenmine", kohle: "Kohlemine",
   };
 
+  const CLASSIC_SIZE = { cols: COLS, rows: ROWS };
   // Je Reihe 5 Felder links und 5 rechts, dazwischen je ein leeres Feld.
   // In der Mitte bleiben 3 Spalten frei für den Markt.
   const LEFT_COLS = [2, 4, 6, 8, 10];
@@ -57,7 +58,7 @@
   const RED = [[11, 12], [11, 13], [12, 11], [12, 12], [12, 13], [13, 12], [13, 13]];
   const MARKS = [[0, 0], [24, 24], [6, 12], [18, 12]];      // graue Felder
 
-  function tiles() {
+  function classicTiles() {
     const out = [];
     for (const [row, left, right] of LAYOUT) {
       left.split(" ").forEach((t, i) => out.push({ col: LEFT_COLS[i], row, type: TYPES[t] }));
@@ -65,38 +66,70 @@
     }
     return out;
   }
+  const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), red: RED, marks: MARKS };
+
+  // Modus „Simon“: große Karte ohne Markt, Rohstoffe in Gruppen (z. B. 5 Holz direkt
+  // nebeneinander, 10 Weizen als Kreis) mit Abstand dazwischen. Die Hälfte von Spieler 1
+  // wird um die Mitte gedreht für Spieler 2 übernommen: beide haben exakt dieselben Wege.
+  // (Gerade Spaltenzahl, sonst passt die Drehung im versetzten Raster nicht.)
+  const SIMON_SEEDS = [
+    // Rohstoff, Anzahl, Startfeld (Spalte, Zeile)
+    ["holz", 5, 5, 4], ["schafe", 4, 2, 11], ["lehm", 5, 12, 4], ["weizen", 10, 11, 12], ["stein", 5, 19, 5],
+    ["eisen", 4, 5, 19], ["kohle", 3, 18, 13], ["holz", 6, 26, 4], ["schafe", 5, 13, 20], ["weizen", 8, 25, 12],
+    ["stein", 4, 4, 27], ["lehm", 4, 33, 5], ["eisen", 3, 11, 28], ["kohle", 3, 30, 18], ["weizen", 6, 20, 26],
+  ];
+  function simonMap() {
+    const C = 40, Rw = 40, used = new Map();
+    const key = (c, r) => `${c},${r}`, mir = (c, r) => [C - 1 - c, Rw - 1 - r];
+    const nb = (c, r) => neighbors(c, r, { cols: C, rows: Rw });
+    const near = (c, r) => nb(c, r).some(([a, b]) => used.has(key(a, b)));
+    for (const [type, n, sc, sr] of SIMON_SEEDS) {
+      // Gruppe von der Startzelle aus wachsen lassen (Breitensuche), mit 1 Feld Luft zu anderen Gruppen
+      const q = [[sc, sr]], seen = new Set([key(sc, sr)]), got = [];
+      while (q.length && got.length < n) {
+        const [c, r] = q.shift(), [mc, mr] = mir(c, r);
+        const ok = !used.has(key(c, r)) && !near(c, r) && Math.hypot(c - mc, r - mr) > 3
+          && c + r > 3 && !(c > C - 4 && r < 3) && !(c < 3 && r > Rw - 4); // Ecken frei für die Hütten
+        if (ok) got.push([c, r]);
+        for (const x of nb(c, r)) if (!seen.has(key(...x))) { seen.add(key(...x)); q.push(x); }
+      }
+      for (const [c, r] of got) { used.set(key(c, r), type); used.set(key(...mir(c, r)), type); }
+    }
+    const tiles = [...used].map(([k, type]) => { const [col, row] = k.split(",").map(Number); return { col, row, type }; });
+    return { id: "simon", cols: C, rows: Rw, tiles, red: [], marks: [[0, 0], [C - 1, Rw - 1], [C - 1, 0], [0, Rw - 1]] };
+  }
 
   // Alle Felder des Rasters als Objekte, Schlüssel "col,row"
   const keyOf = (col, row) => `${col},${row}`;
-  function buildCells() {
+  function buildCells(m) {
     const cells = new Map();
-    for (let c = 0; c < COLS; c++)
-      for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < m.cols; c++)
+      for (let r = 0; r < m.rows; r++)
         cells.set(keyOf(c, r), { col: c, row: r, key: keyOf(c, r), kind: "empty", type: null, data: {} });
-    for (const [c, r] of RED) cells.get(keyOf(c, r)).kind = "market";
-    for (const [c, r] of MARKS) cells.get(keyOf(c, r)).kind = "mark";
-    for (const t of tiles()) Object.assign(cells.get(keyOf(t.col, t.row)), { kind: "tile", type: t.type });
+    for (const [c, r] of m.red) cells.get(keyOf(c, r)).kind = "market";
+    for (const [c, r] of m.marks) cells.get(keyOf(c, r)).kind = "mark";
+    for (const t of m.tiles) Object.assign(cells.get(keyOf(t.col, t.row)), { kind: "tile", type: t.type });
     return cells;
   }
 
   // Nachbarn eines Feldes (6 Richtungen, versetzte Spalten)
-  function neighbors(col, row) {
+  function neighbors(col, row, m = CLASSIC_SIZE) {
     const down = col % 2 === 0; // gerade Spalten liegen ein halbes Feld tiefer
     const d = down ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
                    : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
     return d.map(([dc, dr]) => [col + dc, row + dr])
-      .filter(([c, r]) => c >= 0 && r >= 0 && c < COLS && r < ROWS);
+      .filter(([c, r]) => c >= 0 && r >= 0 && c < m.cols && r < m.rows);
   }
 
   // Welt-Koordinate -> Feld (nächster Mittelpunkt = richtiges Sechseck)
-  function cellAt(x, y) {
+  function cellAt(x, y, m = CLASSIC_SIZE) {
     const c0 = Math.round(x / (1.5 * R));
     let best = null, bestD = Infinity;
     for (let c = c0 - 1; c <= c0 + 1; c++) {
-      if (c < 0 || c >= COLS) continue;
+      if (c < 0 || c >= m.cols) continue;
       const r0 = Math.round((y - (c % 2 === 0 ? H / 2 : 0)) / H);
       for (let r = r0 - 1; r <= r0 + 1; r++) {
-        if (r < 0 || r >= ROWS) continue;
+        if (r < 0 || r >= m.rows) continue;
         const [cx, cy] = center(c, r);
         const d = (cx - x) ** 2 + (cy - y) ** 2;
         if (d < bestD) { bestD = d; best = [c, r]; }
@@ -219,16 +252,16 @@
     return `<defs>${d}</defs>`;
   }
 
-  function boardSvg() {
+  function boardSvg(m) {
     // Leeres Raster als ein einziger Pfad (schnell, auch bei vielen Feldern)
     let grid = "";
-    for (let c = 0; c < COLS; c++)
-      for (let r = 0; r < ROWS; r++) grid += `M${hexPoints(...center(c, r), R)}Z`;
+    for (let c = 0; c < m.cols; c++)
+      for (let r = 0; r < m.rows; r++) grid += `M${hexPoints(...center(c, r), R)}Z`;
 
     const solid = (list, fill, stroke) =>
       list.map(([c, r]) => `<polygon points="${hexPoints(...center(c, r), R)}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke"/>`).join("");
 
-    const tileEls = tiles()
+    const tileEls = m.tiles
       .map(({ col, row, type }) => {
         const [x, y] = center(col, row);
         return `<use class="lg-tile" data-key="${col},${row}" href="#lg-tile-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${R * 0.93})"><title>${NAMES[type]}</title></use>`;
@@ -237,8 +270,8 @@
 
     return `${defs()}
       <path d="${grid}" fill="#fff" stroke="#c9cdd3" stroke-width="1" vector-effect="non-scaling-stroke"/>
-      ${solid(MARKS, "#cfd6de", "#b3bcc7")}
-      ${solid(RED, "#ff3b3b", "#e02a2a")}
+      ${solid(m.marks, "#cfd6de", "#b3bcc7")}
+      ${solid(m.red, "#ff3b3b", "#e02a2a")}
       <g class="lg-layer-tiles">${tileEls}</g>
       <g class="lg-layer-highlight"></g>
       <g class="lg-layer-pieces"></g>
@@ -249,24 +282,27 @@
 
   // Ausmaße inkl. Rand
   const PAD = R * 0.8;
-  const BOUNDS = {
+  const boundsOf = (m) => ({
     x: -R - PAD,
     y: -H / 2 - PAD,
-    w: (COLS - 1) * 1.5 * R + 2 * R + 2 * PAD,
-    h: ROWS * H + H / 2 + 2 * PAD,
-  };
+    w: (m.cols - 1) * 1.5 * R + 2 * R + 2 * PAD,
+    h: m.rows * H + H / 2 + 2 * PAD,
+  });
 
   // ---------- Ansicht + Zoom ----------
-  function create(root) {
+  // mapId: "classic" (25×25 mit Markt) oder "simon" (40×40, Rohstoffe in Gruppen)
+  function create(root, mapId = "classic") {
+    const m = MAPS()[mapId] || CLASSIC;
+    const BOUNDS = boundsOf(m);
     root.classList.add("lg-board-root");
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("class", "lg-board");
-    svg.innerHTML = boardSvg();
+    svg.innerHTML = boardSvg(m);
     const hint = document.createElement("div");
     hint.className = "lg-zoom-hint";
     root.append(svg, hint);
 
-    const cells = buildCells();
+    const cells = buildCells(m);
     const cell = (col, row) => cells.get(keyOf(col, row)) || null;
     const $ = (sel) => svg.querySelector(sel);
     const layers = {
@@ -334,7 +370,7 @@
       const rect = svg.getBoundingClientRect();
       const x = view.cx + (e.clientX - rect.left - W / 2) / view.scale;
       const y = view.cy + (e.clientY - rect.top - Hpx / 2) / view.scale;
-      const cr = cellAt(x, y);
+      const cr = cellAt(x, y, m);
       return cr ? cell(cr[0], cr[1]) : null;
     }
 
@@ -406,7 +442,10 @@
       svg,
       cells,
       cell,
-      neighbors: (c) => neighbors(c.col, c.row).map(([cc, rr]) => cell(cc, rr)),
+      mapId: m.id,
+      cols: m.cols,
+      rows: m.rows,
+      neighbors: (c) => neighbors(c.col, c.row, m).map(([cc, rr]) => cell(cc, rr)),
       center: (c) => center(c.col, c.row),
       layer: (name) => layers[name],
       on(type, cb) {
@@ -466,5 +505,9 @@
     };
   }
 
-  window.LucaBoard = { create, center, cellAt, hexPoints, neighbors, COLS, ROWS, R, NAMES };
+  // Karten erst bei Bedarf bauen (Simon-Karte einmal ausrechnen)
+  let maps = null;
+  const MAPS = () => (maps ??= { classic: CLASSIC, simon: simonMap() });
+
+  window.LucaBoard = { create, center, cellAt, hexPoints, neighbors, MAPS, COLS, ROWS, R, NAMES };
 })();

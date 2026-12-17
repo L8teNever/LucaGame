@@ -23,10 +23,14 @@
   // schräg gegenüber.
   const SLOTS = [
     { corner: [0, 0], color: "#d93030", light: "#fde8e8", name: "Rot" },
-    { corner: [COLS - 1, ROWS - 1], color: "#2563eb", light: "#e3ecfd", name: "Blau" },
-    { corner: [COLS - 1, 0], color: "#16a34a", light: "#e3f6e9", name: "Grün" },
-    { corner: [0, ROWS - 1], color: "#d99a06", light: "#fdf3d8", name: "Gelb" },
+    { corner: [1, 1], color: "#2563eb", light: "#e3ecfd", name: "Blau" },
+    { corner: [1, 0], color: "#16a34a", light: "#e3f6e9", name: "Grün" },
+    { corner: [0, 1], color: "#d99a06", light: "#fdf3d8", name: "Gelb" },
   ];
+  // Größe der aktuellen Karte (Klassisch 25×25, Simon 40×40)
+  const sizeOf = (board) => [board.cols || COLS, board.rows || ROWS];
+  const cornerOf = (board, slot) => { const [c, r] = sizeOf(board); return [SLOTS[slot].corner[0] * (c - 1), SLOTS[slot].corner[1] * (r - 1)]; };
+  const midCell = (board) => { const [c, r] = sizeOf(board); return board.cell(Math.floor((c - 1) / 2), Math.floor((r - 1) / 2)); };
 
   // ---------- Figuren-Bilder (um 0,0 gezeichnet, Größe ~ ein Feld) ----------
   const frame = (slot) =>
@@ -137,7 +141,16 @@
   };
 
   // ---------- Regeln ----------
-  const ACTIONS = 5; // Aktionen pro Zug
+  const ACTIONS = 5; // Aktionen pro Zug (Klassisch)
+  // Spielmodi: „classic“ = das ursprüngliche Spiel. „simon“ = große Karte ohne Markt,
+  // Einheiten dürfen mehrmals pro Zug (z. B. 5 Schritte oder 4 Schritte + Abbauen),
+  // Aktionen pro Zug je Zeitalter.
+  const MODES = { classic: "Klassisch", simon: "Simon" };
+  const SIMON_ACTIONS = [3, 5, 7, 10]; // Hütten, Dörfer, Städte, Fabriken
+  const isSimon = (st) => st.mode === "simon";
+  const maxActions = (st, who) => (isSimon(st) ? SIMON_ACTIONS[ageOf(st, who)] : ACTIONS);
+  // Einheit ist für diesen Zug fertig (im Simon-Modus nur Schießen von Gebäuden und frisch Gekaufte)
+  const done = (st, p) => { if (!isSimon(st) || isBuilding(p)) st.used.push(p.id); };
   const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
   const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen", "kohle"];
   const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen", kohle: "Kohle" };
@@ -386,7 +399,8 @@
 
   // Fehlende Felder in alten Spielständen ergänzen
   function normalize(st) {
-    st.actions ??= ACTIONS;
+    st.mode ??= "classic";
+    st.actions ??= maxActions(st, st.turn);
     st.used ??= [];
     st.moved ??= [];
     st.inv ??= {};
@@ -429,7 +443,7 @@
     }
     st.turn = who;
     st.turnNo = (st.turnNo || 0) + 1;
-    st.actions = ACTIONS;
+    st.actions = who ? maxActions(st, who) : ACTIONS;
     st.used = [];
     st.moved = [];
   }
@@ -454,10 +468,10 @@
       if (slot < 0) continue; // voll
       st.players[e] = { slot };
       st.order.push(e);
-      const [hc, hr] = SLOTS[slot].corner;
+      const [hc, hr] = cornerOf(board, slot);
       st.pieces.push({ id: `hut-${e}`, kind: "hut", owner: e, col: hc, row: hr, hp: HP.hut });
       // Dorfbewohner direkt neben die Hütte, auf das freie Feld Richtung Mitte
-      const mid = board.center(board.cell((COLS - 1) / 2, (ROWS - 1) / 2) || board.cell(12, 12));
+      const mid = board.center(midCell(board));
       const spawn = board.neighbors(board.cell(hc, hr))
         .filter((c) => placeable(board, st, c.col, c.row))
         .sort((a, b) => dist(board.center(a), mid) - dist(board.center(b), mid))[0];
@@ -486,7 +500,7 @@
 
   // Angriff: Einheiten sterben sofort, Gebäude verlieren dmg Haltbarkeit (Fußsoldat 1, Kanone 2, Außenposten 1)
   function hit(st, by, t, dmg = 1) {
-    st.used.push(by.id);
+    done(st, by);
     st.actions -= 1;
     const bn = st.names?.[by.owner] || by.owner, of = st.names?.[t.owner] || t.owner;
     if (t.shield) {
@@ -528,7 +542,7 @@
   const dirOf = (board, p, c) => [0, 1, 2, 3, 4, 5].find((d) => stepCell(board, p, d) === c) ?? -1;
   // Welche der Figuren kann in Richtung d einen Schritt gehen (vordere zuerst)?
   function groupOrder(board, st, units, d) {
-    const mid = board.cell(12, 12), n = stepCell(board, mid, d);
+    const mid = midCell(board), n = stepCell(board, mid, d);
     const [mx, my] = board.center(mid), [nx, ny] = board.center(n);
     const dot = (p) => { const [x, y] = board.center(board.cell(p.col, p.row)); return x * (nx - mx) + y * (ny - my); };
     return [...units].sort((a, b) => dot(b) - dot(a));
@@ -547,6 +561,7 @@
     p.row = row;
     st.actions -= 1;
     let attacked = false;
+    if (isSimon(st)) return true; // Simon: darf weiterlaufen, abbauen oder angreifen (Spieler wählt)
     if (p.kind === "soldier") {
       // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
       // mehrere -> der Spieler wählt, keiner -> fertig
@@ -784,7 +799,10 @@
       const before = ageOf(st, who);
       st.pieces.push({ id: `${m.kind}-${who}-${st.nextId++}`, kind: m.kind, owner: who, col: m.col, row: m.row, hp: b.hp });
       const age = ageOf(st, who);
-      if (age > before) news(st, `${st.names?.[who] || who} ist jetzt im ${AGES[age]}!`);
+      if (age > before) {
+        news(st, `${st.names?.[who] || who} ist jetzt im ${AGES[age]}!`);
+        if (isSimon(st)) st.actions += SIMON_ACTIONS[age] - SIMON_ACTIONS[before]; // mehr Aktionen schon in diesem Zug
+      }
       return null;
     }
 
@@ -800,7 +818,7 @@
       if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
       inv[c.type] = (inv[c.type] || 0) + (fxOn(st, "harvest", who) ? 2 : 1); // Gute Ernte: doppelt
       st.desert.push(`${c.col},${c.row}`); // abgeerntet -> Wüste
-      st.used.push(p.id);
+      done(st, p);
       st.actions -= 1;
     } else if (m.a === "attack") {
       const t = targets(board, st, p).find((x) => x.id === m.target);
@@ -815,7 +833,7 @@
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, EFFECTS },
+    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, maxActions, EFFECTS, MODES },
     mount(root, ctx) {
       // Links das Spielfeld, rechts das Seitenpanel (Zug, Spieler, Rohstoffe, Bauen)
       root.classList.add("lg-wrap");
@@ -823,7 +841,7 @@
       const side = document.createElement("aside");
       side.className = "lg-side";
       root.append(stage, side);
-      const board = window.LucaBoard.create(stage);
+      let board = window.LucaBoard.create(stage, "classic");
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
 
       const info = document.createElement("div");
@@ -953,7 +971,7 @@
         turnBar.classList.toggle("lg-mine", mine);
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
         const n = Math.max(0, st.actions);
-        const pips = `<div class="lg-pips">${Array.from({ length: ACTIONS }, (_, i) => `<i${i < n ? " class=\"on\"" : ""}></i>`).join("")}</div>`;
+        const pips = `<div class="lg-pips">${Array.from({ length: Math.max(maxActions(st, st.turn), n) }, (_, i) => `<i${i < n ? " class=\"on\"" : ""}></i>`).join("")}</div>`;
         const head = !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
         const rows = st.order.map((e) => {
           const s = slotOf(e);
@@ -965,7 +983,7 @@
         const stuck = st.turn && st.stuck === st.turnNo;
         if (stuck && !deadlines.has(st.stuck)) deadlines.set(st.stuck, Date.now() + AUTO_END * 1000);
         turnBar.innerHTML = `<div class="lg-sec lg-turnbox">`
-          + `<div class="lg-sec-title"><span>Runde ${st.round}</span><span>${n}/${ACTIONS} Aktionen</span></div>`
+          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? " · Modus Simon" : ""}</span><span>${n}/${maxActions(st, st.turn)} Aktionen</span></div>`
           + `<div class="lg-turn-who">${head}</div>${pips}`
           + (stuck ? `<div class="lg-auto">${icon("clock")}<span>${mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></span></div>` : "")
           + `</div><div class="lg-sec"><div class="lg-sec-title"><span>Spieler</span></div><ul class="lg-players">${rows}</ul></div>`;
@@ -1318,8 +1336,14 @@
 
       function hostInit() {
         if (loading) return;
-        if (!st) st = { players: {}, order: [], pieces: [], turn: null, round: 1 };
+        if (!st) {
+          // Neues Spiel: Modus aus der Lobby (vom Host gewählt)
+          let mode = "classic";
+          try { mode = localStorage.getItem("lg-mode") === "simon" ? "simon" : "classic"; } catch {}
+          st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode };
+        }
         normalize(st);
+        useMap(st);
         syncPlayers(board, st, ctx.players);
         hostUpdate();
       }
@@ -1339,6 +1363,7 @@
           }
         } else if (data.t === "state" && data.state && from === ctx.host) {
           st = normalize(data.state);
+          useMap(st);
           render();
         } else if (data.t === "error") {
           info.textContent = data.message;
@@ -1366,7 +1391,18 @@
         }
       }
 
-      board.on("click", (c, e) => {
+      // Passt die Karte nicht zum Spielmodus, das Brett neu aufbauen
+      function useMap(st) {
+        const id = st?.mode === "simon" ? "simon" : "classic";
+        if (board.mapId === id) return;
+        board.destroy();
+        board = window.LucaBoard.create(stage, id);
+        stage.append(info, menu);
+        drawn.clear();
+        board.on("click", onBoardClick);
+      }
+      board.on("click", onBoardClick);
+      function onBoardClick(c, e) {
         if (!st) return;
         const hadMenu = menuFor;
         closeMenu();
@@ -1485,7 +1521,7 @@
           : c.kind === "tile" ? NAMES[c.type] : KIND[c.kind];
         render();
         board.select(same ? null : c);
-      });
+      }
 
       let alive = true;
       if (ctx.isHost) hostStart();
