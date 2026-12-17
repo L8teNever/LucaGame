@@ -336,6 +336,7 @@ dialog input:focus { border-color: var(--accent); }
   font-size: 13px; color: var(--text); display: flex; flex-direction: column; gap: 6px;
 }
 .lg-menu[hidden] { display: none; }
+.lg-menu-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
 .lg-menu-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; color: var(--c); padding: 2px 2px 2px 6px; }
 .lg-menu-x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 3px; border-radius: 6px; display: grid; }
 .lg-menu-x:hover { background: var(--panel2); color: var(--text); }

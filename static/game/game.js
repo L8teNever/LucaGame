@@ -826,7 +826,7 @@
       function openMenu(b) {
         menuFor = b.id;
         placing = null;
-        picked = null;
+        picked = b.kind === "villager" ? b.id : null; // Dorfbewohner bleibt ausgewählt (laufen/einsammeln geht weiter)
         render();
       }
       function closeMenu() {
@@ -839,6 +839,7 @@
         const b = menuFor && st?.pieces.find((x) => x.id === menuFor);
         if (!b || !myTurn() || b.owner !== me) { menuFor = null; menu.hidden = true; return; }
         const inv = st.inv[me] || {};
+        if (b.kind === "villager") return renderBuildMenu(b, inv);
         const free = placeAround(board, st, b).length;
         const on = works(st, b);
         const rows = MENU[b.kind].map((u) => {
@@ -889,6 +890,28 @@
             }
             startPlace("buy", u, b.id);
           };
+        });
+        menu.hidden = false;
+        placeMenu();
+      }
+
+      // Bau-Menü am Dorfbewohner: nur was im eigenen Zeitalter geht, danach Feld daneben wählen
+      function renderBuildMenu(v, inv) {
+        const free = placeAround(board, st, v).length;
+        const list = Object.entries(BUILDINGS).filter(([k]) => !buildable(st, me, k));
+        const rows = list.map(([k, def]) => {
+          const why = !canAfford(inv, def.cost) ? `Dafür brauchst du ${costText(def.cost)}.` : !free ? "Neben diesem Dorfbewohner ist kein Feld frei." : "";
+          return `<button class="lg-btn lg-menu-buy" data-kind="${k}" ${why ? "disabled" : ""} title="${esc(why)}">`
+            + `<svg viewBox="-20 -20 40 40">${ART[k](slotOf(me))}</svg><span>${LABEL[k]}${costIcons(def.cost, inv)}</span></button>`;
+        }).join("");
+        const note = !list.length ? "Gerade gibt es hier nichts zu bauen."
+          : !free ? "Rundherum ist kein Feld frei – lauf erst woanders hin."
+          : "Wähle ein Gebäude, dann ein grünes Feld neben dem Dorfbewohner.";
+        menu.innerHTML = `<div class="lg-menu-head" style="--c:${slotOf(me).color}">Bauen<button class="lg-menu-x" title="Schließen">${icon("x")}</button></div>`
+          + `<div class="lg-menu-list">${rows}</div><p class="lg-menu-note">${note}</p>`;
+        menu.querySelector(".lg-menu-x").onclick = () => { closeMenu(); render(); };
+        menu.querySelectorAll(".lg-menu-buy").forEach((btn) => {
+          btn.onclick = () => { menuFor = null; picked = v.id; startPlace("build", btn.dataset.kind); };
         });
         menu.hidden = false;
         placeMenu();
@@ -1118,14 +1141,16 @@
             info.textContent = "";
           } else {
             picked = p.id;
+            // Dorfbewohner: Bau-Menü direkt daneben öffnen
+            if (p.kind === "villager") menuFor = p.id;
             const done = st.used.includes(p.id);
             info.textContent = st.actions <= 0 ? "Du hast keine Aktionen mehr – beende deinen Zug."
               : p.kind === "soldier"
                 ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
                   : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
                   : "Fußsoldat: blau = laufen, rot = angreifen")
-                : done ? "Schon dran gewesen – er kann aber noch bauen (rechts unter „Bauen“)"
-                : "Dorfbewohner: blau = laufen, gold = einsammeln, rechts bauen";
+                : done ? "Schon dran gewesen – er kann aber noch bauen (Menü daneben)"
+                : "Dorfbewohner: blau = laufen, gold = einsammeln, im Menü daneben bauen";
           }
           render();
           return;
