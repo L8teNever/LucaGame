@@ -240,6 +240,7 @@ dialog input:focus { border-color: var(--accent); }
 .lg-board .lg-collect { fill: rgba(255, 196, 0, .3); stroke: #e0a800; stroke-width: 3; }
 .lg-board .lg-spawn { fill: rgba(22, 163, 74, .28); stroke: #16a34a; stroke-width: 2; }
 .lg-board .lg-piece.lg-used { filter: grayscale(1); opacity: .45; }
+.lg-board .lg-piece.lg-idle > :not(.lg-hp):not(title) { filter: grayscale(.85); opacity: .6; }
 .lg-board .lg-attack { fill: rgba(220, 38, 38, .3); stroke: #dc2626; stroke-width: 3; }
 .lg-board .lg-group-sel { fill: rgba(255, 214, 0, .22); stroke: #ffb300; stroke-width: 3; }
 
@@ -339,3 +340,19 @@ dialog input:focus { border-color: var(--accent); }
 .lg-menu-buy { justify-content: flex-start; text-align: left; }
 .lg-menu-buy > svg { width: 30px; height: 30px; flex: none; }
 .lg-menu-buy > span { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.lg-menu-card { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--panel2); color: #f5c542; }
+.lg-menu-card .ic { width: 20px; height: 20px; }
+.lg-menu-hp { display: flex; align-items: center; gap: 8px; padding: 2px 6px; color: var(--muted); }
+.lg-menu-hp .ic { width: 15px; height: 15px; flex: none; }
+.lg-menu-hp b { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); }
+.lg-hpbar { flex: 1; height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; }
+.lg-hpbar i { display: block; height: 100%; background: #22c55e; border-radius: 3px; }
+.lg-menu-note { margin: 0; padding: 0 6px; color: var(--muted); font-size: 12px; line-height: 1.4; display: flex; gap: 6px; align-items: flex-start; }
+.lg-menu-note .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+
+/* Karten im Seitenpanel */
+.lg-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-card { width: 34px; height: 46px; border-radius: 6px; display: grid; place-items: center; color: #f5c542;
+  background: linear-gradient(160deg, var(--panel2), var(--panel)); border: 1px solid var(--line); }
+.lg-card .ic { width: 20px; height: 20px; }
+.lg-card.lg-off { opacity: .4; filter: grayscale(1); }
