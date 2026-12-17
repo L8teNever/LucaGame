@@ -27,9 +27,9 @@
     { corner: [1, 0], color: "#16a34a", light: "#e3f6e9", name: "Grün" },
     { corner: [0, 1], color: "#d99a06", light: "#fdf3d8", name: "Gelb" },
   ];
-  // Größe der aktuellen Karte (Klassisch 25×25, Simon 40×40)
+  // Größe der aktuellen Karte (Klassisch 25×25, Simon 110×72 als Insel)
   const sizeOf = (board) => [board.cols || COLS, board.rows || ROWS];
-  const cornerOf = (board, slot) => { const [c, r] = sizeOf(board); return [SLOTS[slot].corner[0] * (c - 1), SLOTS[slot].corner[1] * (r - 1)]; };
+  const cornerOf = (board, slot) => { if (board.starts) return board.starts[slot]; const [c, r] = sizeOf(board); return [SLOTS[slot].corner[0] * (c - 1), SLOTS[slot].corner[1] * (r - 1)]; };
   const midCell = (board) => { const [c, r] = sizeOf(board); return board.cell(Math.floor((c - 1) / 2), Math.floor((r - 1) / 2)); };
 
   // ---------- Figuren-Bilder (um 0,0 gezeichnet, Größe ~ ein Feld) ----------
@@ -1400,6 +1400,9 @@
         stage.append(info, menu);
         drawn.clear();
         board.on("click", onBoardClick);
+        // Große Karte: zu Beginn auf die eigene Hütte schauen
+        const hut = st.pieces?.find((p) => p.kind === "hut" && p.owner === me);
+        if (id === "simon" && hut && board.focus) board.focus(board.cell(hut.col, hut.row));
       }
       board.on("click", onBoardClick);
       function onBoardClick(c, e) {

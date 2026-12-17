@@ -68,35 +68,94 @@
   }
   const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), red: RED, marks: MARKS };
 
-  // Modus „Simon“: große Karte ohne Markt, Rohstoffe in Gruppen (z. B. 5 Holz direkt
-  // nebeneinander, 10 Weizen als Kreis) mit Abstand dazwischen. Die Hälfte von Spieler 1
-  // wird um die Mitte gedreht für Spieler 2 übernommen: beide haben exakt dieselben Wege.
-  // (Gerade Spaltenzahl, sonst passt die Drehung im versetzten Raster nicht.)
-  const SIMON_SEEDS = [
-    // Rohstoff, Anzahl, Startfeld (Spalte, Zeile)
-    ["holz", 5, 5, 4], ["schafe", 4, 2, 11], ["lehm", 5, 12, 4], ["weizen", 10, 11, 12], ["stein", 5, 19, 5],
-    ["eisen", 4, 5, 19], ["kohle", 3, 18, 13], ["holz", 6, 26, 4], ["schafe", 5, 13, 20], ["weizen", 8, 25, 12],
-    ["stein", 4, 4, 27], ["lehm", 4, 33, 5], ["eisen", 3, 11, 28], ["kohle", 3, 30, 18], ["weizen", 6, 20, 26],
+  // Modus „Simon“: sehr große Insel mit welligem Rand, ohne Markt, mit Flüssen und einem
+  // See als Deko (begehbar, ändern nichts). Fairness ohne Spiegelung: Jede Basis bekommt
+  // dieselben Rohstoff-Gruppen im selben Abstand, nur in eigenen Richtungen. Die Gruppen in
+  // der Mitte liegen gleich weit von Spieler 1 und 2 (und von 3 und 4) entfernt.
+  // Rohstoff, Anzahl Felder, Abstand Basis -> Mitte der Gruppe (in Feldern)
+  const SIMON_KIT = [
+    ["holz", 6, 6], ["weizen", 8, 7], ["lehm", 5, 9], ["schafe", 6, 10], ["stein", 5, 12],
+    ["holz", 7, 14], ["weizen", 10, 16], ["eisen", 5, 18], ["schafe", 5, 19], ["kohle", 4, 20],
+    ["stein", 6, 22], ["lehm", 5, 23], ["holz", 6, 25], ["weizen", 7, 26],
+  ];
+  // Gruppen in der Mitte: Lage relativ zur Inselmitte (Anteil der Halbachsen)
+  const SIMON_MIDDLE = [
+    ["eisen", 8, 0, -0.4], ["eisen", 8, 0, 0.4], ["kohle", 7, -0.3, 0], ["kohle", 7, 0.3, 0],
+    ["stein", 7, -0.4, -0.5], ["stein", 7, 0.4, -0.5], ["stein", 7, -0.4, 0.5], ["stein", 7, 0.4, 0.5],
   ];
   function simonMap() {
-    const C = 40, Rw = 40, used = new Map();
-    const key = (c, r) => `${c},${r}`, mir = (c, r) => [C - 1 - c, Rw - 1 - r];
-    const nb = (c, r) => neighbors(c, r, { cols: C, rows: Rw });
+    const C = 110, Rw = 72;
+    let seed = 20261217; // fester Zufall: alle Spieler bekommen dieselbe Karte
+    const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const key = (c, r) => `${c},${r}`;
+    const px = (c, r) => center(c, r);
+    // Inselmitte, Halbachsen (Pixel) und welliger Rand
+    const X0 = (C - 1) * 0.75 * R, Y0 = ((Rw - 1) * H + H / 2) / 2;
+    const A = X0 - R * 0.5, B = Y0 - H * 0.3;
+    const edge = (t) => (0.94 + 0.04 * Math.cos(2 * t + 0.9) + 0.035 * Math.sin(3 * t + 0.4)
+      + 0.03 * Math.cos(5 * t + 1.1) + 0.02 * Math.sin(7 * t + 2.3)) / 1.07;
+    const polar = (x, y) => { const u = (x - X0) / A, v = (y - Y0) / B; return [Math.hypot(u, v), Math.atan2(v, u)]; };
+    const inside = (x, y, margin = 0) => { const [d, t] = polar(x, y); return d <= edge(t) - margin; };
+    const land = new Set();
+    for (let c = 0; c < C; c++) for (let r = 0; r < Rw; r++) if (inside(...px(c, r))) land.add(key(c, r));
+    const on = (c, r) => land.has(key(c, r));
+    const size = { cols: C, rows: Rw, on };
+    const nb = (c, r) => neighbors(c, r, size);
+    const all = [...land].map((k) => k.split(",").map(Number));
+    const nearest = (x, y) => all.reduce((b, q) => (Math.hypot(px(...q)[0] - x, px(...q)[1] - y) < Math.hypot(px(...b)[0] - x, px(...b)[1] - y) ? q : b));
+
+    // Basen: links/rechts (1, 2) und oben/unten (3, 4), je gleich weit von der Mitte
+    const dx = Math.min(edge(0), edge(Math.PI)) * A - 4 * H, dy = Math.min(edge(Math.PI / 2), edge(-Math.PI / 2)) * B - 4 * H;
+    const starts = [nearest(X0 - dx, Y0), nearest(X0 + dx, Y0), nearest(X0, Y0 - dy), nearest(X0, Y0 + dy)];
+    const sp = starts.map((s) => px(...s));
+
+    const used = new Map();
     const near = (c, r) => nb(c, r).some(([a, b]) => used.has(key(a, b)));
-    for (const [type, n, sc, sr] of SIMON_SEEDS) {
-      // Gruppe von der Startzelle aus wachsen lassen (Breitensuche), mit 1 Feld Luft zu anderen Gruppen
-      const q = [[sc, sr]], seen = new Set([key(sc, sr)]), got = [];
-      while (q.length && got.length < n) {
-        const [c, r] = q.shift(), [mc, mr] = mir(c, r);
-        const ok = !used.has(key(c, r)) && !near(c, r) && Math.hypot(c - mc, r - mr) > 3
-          && c + r > 3 && !(c > C - 4 && r < 3) && !(c < 3 && r > Rw - 4); // Ecken frei für die Hütten
-        if (ok) got.push([c, r]);
-        for (const x of nb(c, r)) if (!seen.has(key(...x))) { seen.add(key(...x)); q.push(x); }
-      }
-      for (const [c, r] of got) { used.set(key(c, r), type); used.set(key(...mir(c, r)), type); }
+    const free = (c, r) => !used.has(key(c, r)) && !near(c, r) && sp.every(([x, y]) => Math.hypot(px(c, r)[0] - x, px(c, r)[1] - y) > 4 * H);
+    // Runde Gruppe um (x, y): die n nächsten freien Felder, nur wenn sie kompakt bleibt
+    function blob(type, n, x, y) {
+      if (!inside(x, y, (2.5 * H) / B)) return false;
+      const maxD = (Math.sqrt(n) + 1.2) * H;
+      const got = all.map((q) => [q, Math.hypot(px(...q)[0] - x, px(...q)[1] - y)])
+        .filter(([, d]) => d <= maxD).sort((a, b) => a[1] - b[1])
+        .filter(([q]) => free(...q)).slice(0, n);
+      if (got.length < n) return false;
+      // Nachbarn innerhalb der Gruppe zählen nicht als „zu nah“: erst prüfen, dann setzen
+      for (const [q] of got) used.set(key(...q), type);
+      return true;
     }
+    for (const [type, n, u, v] of SIMON_MIDDLE) blob(type, n, X0 + u * A, Y0 + v * B);
+    // Jede Basis: gleiche Gruppen im gleichen Abstand, Richtung je Basis eigen (Richtung Inselmitte gestreut)
+    for (const [type, n, d] of SIMON_KIT) {
+      for (let p = 0; p < 4; p++) {
+        const [sx, sy] = sp[p], toMid = Math.atan2(Y0 - sy, X0 - sx);
+        const a0 = toMid + (rnd() * 2 - 1) * 1.35;
+        let ok = false;
+        for (let i = 0; i < 40 && !ok; i++) {
+          const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.13;
+          ok = blob(type, n, sx + Math.cos(a) * d * H, sy + Math.sin(a) * d * H);
+        }
+      }
+    }
+
+    // Deko: See in der Mitte, Flüsse schlängeln sich von dort schräg zur Küste
+    const lakes = [[X0, Y0, 2.6 * H, 1.9 * H]];
+    const rivers = [];
+    for (const base of [-0.65, 0.62, Math.PI - 0.6, Math.PI + 0.66]) {
+      const ph = rnd() * 6, ph2 = rnd() * 6;
+      let x = X0 + Math.cos(base) * 2.2 * H, y = Y0 + Math.sin(base) * 1.6 * H;
+      const pts = [[x, y]];
+      for (let s = 0; s < 400; s++) {
+        const h = base + 0.45 * Math.sin(s * 0.11 + ph) + 0.25 * Math.sin(s * 0.29 + ph2);
+        x += Math.cos(h) * 0.5 * H; y += Math.sin(h) * 0.5 * H;
+        pts.push([x, y]);
+        if (!inside(x, y, -0.01)) break;
+      }
+      rivers.push(pts);
+    }
+
     const tiles = [...used].map(([k, type]) => { const [col, row] = k.split(",").map(Number); return { col, row, type }; });
-    return { id: "simon", cols: C, rows: Rw, tiles, red: [], marks: [[0, 0], [C - 1, Rw - 1], [C - 1, 0], [0, Rw - 1]] };
+    return { id: "simon", cols: C, rows: Rw, on, tiles, red: [], marks: starts, starts, deco: { rivers, lakes } };
   }
 
   // Alle Felder des Rasters als Objekte, Schlüssel "col,row"
@@ -105,7 +164,7 @@
     const cells = new Map();
     for (let c = 0; c < m.cols; c++)
       for (let r = 0; r < m.rows; r++)
-        cells.set(keyOf(c, r), { col: c, row: r, key: keyOf(c, r), kind: "empty", type: null, data: {} });
+        if (!m.on || m.on(c, r)) cells.set(keyOf(c, r), { col: c, row: r, key: keyOf(c, r), kind: "empty", type: null, data: {} });
     for (const [c, r] of m.red) cells.get(keyOf(c, r)).kind = "market";
     for (const [c, r] of m.marks) cells.get(keyOf(c, r)).kind = "mark";
     for (const t of m.tiles) Object.assign(cells.get(keyOf(t.col, t.row)), { kind: "tile", type: t.type });
@@ -118,7 +177,7 @@
     const d = down ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
                    : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
     return d.map(([dc, dr]) => [col + dc, row + dr])
-      .filter(([c, r]) => c >= 0 && r >= 0 && c < m.cols && r < m.rows);
+      .filter(([c, r]) => c >= 0 && r >= 0 && c < m.cols && r < m.rows && (!m.on || m.on(c, r)));
   }
 
   // Welt-Koordinate -> Feld (nächster Mittelpunkt = richtiges Sechseck)
@@ -129,7 +188,7 @@
       if (c < 0 || c >= m.cols) continue;
       const r0 = Math.round((y - (c % 2 === 0 ? H / 2 : 0)) / H);
       for (let r = r0 - 1; r <= r0 + 1; r++) {
-        if (r < 0 || r >= m.rows) continue;
+        if (r < 0 || r >= m.rows || (m.on && !m.on(c, r))) continue;
         const [cx, cy] = center(c, r);
         const d = (cx - x) ** 2 + (cy - y) ** 2;
         if (d < bestD) { bestD = d; best = [c, r]; }
@@ -256,7 +315,7 @@
     // Leeres Raster als ein einziger Pfad (schnell, auch bei vielen Feldern)
     let grid = "";
     for (let c = 0; c < m.cols; c++)
-      for (let r = 0; r < m.rows; r++) grid += `M${hexPoints(...center(c, r), R)}Z`;
+      for (let r = 0; r < m.rows; r++) if (!m.on || m.on(c, r)) grid += `M${hexPoints(...center(c, r), R)}Z`;
 
     const solid = (list, fill, stroke) =>
       list.map(([c, r]) => `<polygon points="${hexPoints(...center(c, r), R)}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke"/>`).join("");
@@ -268,8 +327,28 @@
       })
       .join("");
 
+    // Deko (nur Simon): Meer rund um die Insel, See und Flüsse unter den Rohstoffen
+    let sea = "", water = "";
+    if (m.on) {
+      const b = boundsOf(m);
+      sea = `<rect x="${b.x - 4000}" y="${b.y - 4000}" width="${b.w + 8000}" height="${b.h + 8000}" fill="#cfe6f5"/>`;
+    }
+    if (m.deco) {
+      const line = (pts) => "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L");
+      const ell = (pad) => m.deco.lakes.map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx + pad}" ry="${ry + pad}"/>`).join("");
+      const riv = m.deco.rivers.map(line).join("");
+      water = `<g class="lg-deco" pointer-events="none">
+        <g fill="#8cc7ec">${ell(R * 0.25)}</g>
+        <path d="${riv}" fill="none" stroke="#8cc7ec" stroke-width="${R * 0.8}" stroke-linecap="round" stroke-linejoin="round"/>
+        <g fill="#b9e0f8">${ell(0)}</g>
+        <path d="${riv}" fill="none" stroke="#b9e0f8" stroke-width="${R * 0.45}" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>`;
+    }
+
     return `${defs()}
+      ${sea}
       <path d="${grid}" fill="#fff" stroke="#c9cdd3" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      ${water}
       ${solid(m.marks, "#cfd6de", "#b3bcc7")}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
       <g class="lg-layer-tiles">${tileEls}</g>
@@ -290,7 +369,7 @@
   });
 
   // ---------- Ansicht + Zoom ----------
-  // mapId: "classic" (25×25 mit Markt) oder "simon" (40×40, Rohstoffe in Gruppen)
+  // mapId: "classic" (25×25 mit Markt) oder "simon" (ovale Insel, Rohstoffe in Gruppen)
   function create(root, mapId = "classic") {
     const m = MAPS()[mapId] || CLASSIC;
     const BOUNDS = boundsOf(m);
@@ -318,7 +397,7 @@
       el.setAttribute("visibility", "visible");
     };
 
-    const MAX_ZOOM = 6;
+    const MAX_ZOOM = 6 * Math.max(1, BOUNDS.w / boundsOf(CLASSIC).w); // große Karten: weiter reinzoomen
     const MIN_ZOOM = 0.4; // so weit rauszoomen, dass rundherum Platz ist
     let W = 1, Hpx = 1, fit = 1;
     const view = { cx: BOUNDS.x + BOUNDS.w / 2, cy: BOUNDS.y + BOUNDS.h / 2, scale: 1 };
@@ -443,11 +522,18 @@
       cells,
       cell,
       mapId: m.id,
+      starts: m.starts || null,
       cols: m.cols,
       rows: m.rows,
       neighbors: (c) => neighbors(c.col, c.row, m).map(([cc, rr]) => cell(cc, rr)),
       center: (c) => center(c.col, c.row),
       layer: (name) => layers[name],
+      // Ansicht auf ein Feld richten (rel = Zoom relativ zur Gesamtansicht)
+      focus(c, rel = 4) {
+        [view.cx, view.cy] = center(c.col, c.row);
+        view.scale = fit * rel;
+        apply();
+      },
       on(type, cb) {
         listeners[type].push(cb);
         return () => { listeners[type] = listeners[type].filter((f) => f !== cb); };
