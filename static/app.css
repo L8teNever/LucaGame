@@ -240,7 +240,9 @@ dialog input:focus { border-color: var(--accent); }
 .lg-board .lg-collect { fill: rgba(255, 196, 0, .3); stroke: #e0a800; stroke-width: 3; }
 .lg-board .lg-spawn { fill: rgba(22, 163, 74, .28); stroke: #16a34a; stroke-width: 2; }
 /* deckend, damit das Feld darunter nicht durchscheint (sah aus wie "in der Kachel") */
-.lg-board .lg-piece.lg-used { filter: grayscale(1) brightness(1.08) contrast(.8); }
+.lg-board .lg-piece.lg-used [stroke]:not([stroke="#fff"]):not([stroke="none"]) { stroke: #8b95a3; }
+.lg-board .lg-piece.lg-used [fill]:not([fill="none"]):not([fill="#fff"]) { fill: #8b95a3; }
+.lg-board .lg-piece.lg-used > polygon:first-of-type { fill: #eceef1 !important; }
 .lg-board .lg-piece.lg-idle > :not(.lg-hp):not(title) { filter: grayscale(.85); opacity: .6; }
 .lg-board .lg-attack { fill: rgba(220, 38, 38, .3); stroke: #dc2626; stroke-width: 3; }
 .lg-board .lg-group-sel { fill: rgba(255, 214, 0, .22); stroke: #ffb300; stroke-width: 3; }
@@ -357,3 +359,9 @@ dialog input:focus { border-color: var(--accent); }
   background: linear-gradient(160deg, var(--panel2), var(--panel)); border: 1px solid var(--line); }
 .lg-card .ic { width: 20px; height: 20px; }
 .lg-card.lg-off { opacity: .4; filter: grayscale(1); }
+.lg-card-burg { color: #60a5fa; }
+.lg-card-kirche { color: #c084fc; }
+.lg-card.lg-card-burg { border-color: #60a5fa55; }
+.lg-card.lg-card-kirche { border-color: #c084fc55; }
+.lg-shoot-ic { color: #f87171; }
+.lg-menu-sub { font-size: 11px; color: var(--muted); font-weight: 400; }

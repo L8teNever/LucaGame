@@ -71,6 +71,51 @@
         <path d="M4 8 V-2 H6.5 V-4 H8.5 V-2 H10 V8" fill="${s.light}"/>
         <path d="M-1.3 8 V4 Q0 2.4 1.3 4 V8" fill="#fff"/>
         <path d="M0 -10.5 V-13 L3 -12 L0 -11" stroke-width="1.1"/>`, 1.5),
+    // Burg: Bergfried mit Toren
+    castle: (s) => icon(s, `
+        <path d="M-10 8 V-3 H-8.5 V-5.5 H-6.5 V-3 H-4.5 V-5.5 H-2.5 V-3 H2.5 V-5.5 H4.5 V-3 H6.5 V-5.5 H8.5 V-3 H10 V8 Z" fill="${s.light}"/>
+        <path d="M-3.5 -3 V-10 H-2 V-12 H-.5 V-10 H.5 V-12 H2 V-10 H3.5 V-3" fill="${s.color}" fill-opacity=".3"/>
+        <path d="M-2.2 8 V3.5 Q0 1 2.2 3.5 V8" fill="#fff"/>
+        <path d="M-7 1 V3 M7 1 V3" stroke-width="1.2"/>`, 1.5),
+    // Fabrik: Sägezahndach und Schornstein
+    factory: (s) => icon(s, `
+        <path d="M-10 8 V-2 L-5 -5 V-2 L0 -5 V-2 L5 -5 V8 Z" fill="${s.light}"/>
+        <path d="M5 8 V-10 H9 V8 Z" fill="${s.color}" fill-opacity=".3"/>
+        <path d="M-7.5 2 H-4.5 V5 H-7.5 Z M-2 2 H1 V5 H-2 Z" fill="#fff"/>
+        <path d="M7 -12.5 Q9 -13.5 8 -15.5" stroke-width="1.1"/>`, 1.5),
+    // Arsenal: Halle mit gekreuzten Kanonenrohren
+    arsenal: (s) => icon(s, `
+        <path d="M-9.5 8 V-3 L0 -9 L9.5 -3 V8 Z" fill="${s.light}"/>
+        <path d="M-6 5 L5 -4 M6 5 L-5 -4" stroke-width="2.2"/>
+        <circle cx="-6" cy="5.5" r="1.8" fill="${s.color}"/><circle cx="6" cy="5.5" r="1.8" fill="${s.color}"/>`, 1.5),
+    // Kirche: Turm mit Kreuz
+    church: (s) => icon(s, `
+        <path d="M-9 8 V-1 L-4.5 -5 L0 -1 V8 Z" fill="${s.light}"/>
+        <path d="M0 8 V-5 L4.5 -9 L9 -5 V8 Z" fill="${s.color}" fill-opacity=".3"/>
+        <path d="M4.5 -9 V-14 M2.5 -12 H6.5" stroke-width="1.3"/>
+        <path d="M3 8 V3.5 Q4.5 2 6 3.5 V8" fill="#fff"/>
+        <circle cx="-4.5" cy="2" r="1.5" fill="#fff"/>`, 1.5),
+    // Außenposten: schlanker Turm mit Schießscharte
+    outpost: (s) => icon(s, `
+        <path d="M-5.5 8 L-4 -6 H4 L5.5 8 Z" fill="${s.light}"/>
+        <path d="M-6.5 -6 V-11 H-4 V-9 H-1.3 V-11 H1.3 V-9 H4 V-11 H6.5 V-6 Z" fill="${s.color}" fill-opacity=".3"/>
+        <path d="M0 -3 V2" stroke-width="1.6"/>
+        <circle cx="0" cy="0" r="7.5" stroke-dasharray="1.5 2" stroke-width=".9" opacity=".6"/>`, 1.5),
+    // Bank: Säulen unter Giebel
+    bank: (s) => icon(s, `
+        <path d="M-10 -3 L0 -10 L10 -3 Z" fill="${s.color}" fill-opacity=".3"/>
+        <path d="M-9 8 H9 M-10 5.5 H10" />
+        <path d="M-7 -2 V5 M-2.5 -2 V5 M2.5 -2 V5 M7 -2 V5" stroke-width="1.8"/>
+        <circle cx="0" cy="-5.5" r="1.4" fill="${s.color}"/>`, 1.5),
+    // Mauer Stufe 2: höher, doppelt verstärkt
+    wall2: (s) => icon(s, `
+        <path d="M-10 -6 H-7 V-10 H-3 V-6 H3 V-10 H7 V-6 H10 V8 H-10 Z" fill="${s.color}" fill-opacity=".25"/>
+        <path d="M-10 -2 H10 M-10 2 H10 M-10 5.5 H10 M-4 -6 V-2 M4 -6 V-2 M0 -2 V2 M-6 2 V5.5 M6 2 V5.5 M-2.5 5.5 V8 M2.5 5.5 V8" stroke-width="1.1"/>`, 1.5),
+    cannon: (s) => icon(s, `
+        <path d="M-8 1 L5 -6 Q7.5 -7 8.3 -4.8 Q9 -2.8 6.8 -1.8 L-5.5 4.5 Z" fill="${s.light}"/>
+        <path d="M8.5 -5.3 L9.6 -2.8" stroke-width="1.6"/>
+        <circle cx="-3" cy="5.5" r="3.6" fill="#fff"/><circle cx="-3" cy="5.5" r="1" fill="${s.color}"/>
+        <path d="M-10.5 9 H5" />`, 1.5),
     villager: (s) => icon(s, `
         <path d="M-8.5 9 Q-8.5 0 0 0 Q8.5 0 8.5 9 Z" fill="${s.light}"/>
         <circle cx="0" cy="-5" r="3.6" fill="#fff"/>
@@ -87,15 +132,16 @@
   };
   const LABEL = {
     hut: "Hütte", village: "Dorf", barracks: "Kaserne", marketplace: "Marktplatz", wall: "Mauer", city: "Stadt",
-    villager: "Dorfbewohner", soldier: "Fußsoldat",
+    castle: "Burg", factory: "Fabrik", arsenal: "Arsenal", church: "Kirche", outpost: "Außenposten", bank: "Bank",
+    villager: "Dorfbewohner", soldier: "Fußsoldat", cannon: "Kanone",
   };
 
   // ---------- Regeln ----------
   const ACTIONS = 5; // Aktionen pro Zug
   const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
-  const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen"];
-  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen" };
-  const AGES = ["Hüttenzeitalter", "Dörferzeitalter", "Städtezeitalter"];
+  const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen", "kohle"];
+  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen", kohle: "Kohle" };
+  const AGES = ["Hüttenzeitalter", "Dörferzeitalter", "Städtezeitalter", "Fabrikzeitalter"];
 
   // Gebäude: ein Dorfbewohner baut sie auf ein freies Feld neben sich.
   // Bauen kostet nur Rohstoffe, keine Aktion. age = nötiges Zeitalter,
@@ -106,35 +152,57 @@
     marketplace: { cost: { holz: 2, stein: 1, lehm: 1, eisen: 1 }, age: 1, once: true, hp: 4 },
     wall: { cost: { stein: 2 }, age: 1, hp: 8 },
     city: { cost: { holz: 4, stein: 2, eisen: 2 }, age: 1, once: true, hp: 10 },
+    // Städtezeitalter
+    castle: { cost: { stein: 3, eisen: 2, holz: 1 }, age: 2, once: true, hp: 12 },
+    factory: { cost: { holz: 2, stein: 2, weizen: 2, kohle: 2, eisen: 2, schafe: 2 }, age: 2, once: true, hp: 10 },
+    // Fabrikzeitalter
+    arsenal: { cost: { eisen: 2, stein: 2, schafe: 1 }, age: 3, hp: 6 },
+    church: { cost: { holz: 2, stein: 2, eisen: 2, schafe: 1 }, age: 3, once: true, hp: 6 },
+    outpost: { cost: { stein: 2, holz: 2 }, age: 3, hp: 5 },
+    bank: { cost: { eisen: 2, stein: 3, schafe: 2 }, age: 3, once: true, hp: 6 },
   };
   const HP = { hut: 5, ...Object.fromEntries(Object.entries(BUILDINGS).map(([k, b]) => [k, b.hp])) };
+  // Mauer auf Stufe 2 ausbauen (ab Städtezeitalter): mehr Haltbarkeit
+  const WALL2 = { cost: { holz: 2 }, age: 2, hp: 14 };
+  const maxHp = (p) => (p.kind === "wall" && p.level === 2 ? WALL2.hp : HP[p.kind]);
+  // Schießen über alles hinweg (auch über Mauern): Reichweite in Feldern, Schaden an Gebäuden
+  const SHOOT = { cannon: { range: 5, dmg: 2 }, outpost: { range: 5, dmg: 1 } };
   // Einheiten: werden neben einem passenden eigenen Gebäude gekauft.
   // Kaufen kostet nur Rohstoffe, keine Aktion. Neue Einheiten sind erst im nächsten Zug dran.
   const UNITS = {
     villager: { cost: { schafe: 1 }, from: ["hut", "village", "city"] },
     soldier: { cost: { schafe: 1, eisen: 1 }, from: ["barracks"] },
+    cannon: { cost: { schafe: 1, eisen: 1, kohle: 1, weizen: 1 }, from: ["arsenal"] },
   };
-  // Karten gibt es am Marktplatz. Noch ohne Wirkung (Platzhalter für spätere Boosts).
-  const CARD = { cost: { eisen: 2, lehm: 1 } };
+  // Karten: je Gebäude eine eigene Sorte. Noch ohne Wirkung (Platzhalter für spätere Boosts).
+  const CARDS = {
+    marketplace: { type: "markt", name: "Marktkarte", cost: { eisen: 2, lehm: 1 } },
+    castle: { type: "burg", name: "Burgkarte", cost: { eisen: 3, schafe: 2, kohle: 2 } },
+    church: { type: "kirche", name: "Kirchenkarte", cost: { eisen: 4, schafe: 3, kohle: 3 } },
+  };
+  const CARD_FROM = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [c.type, k]));
   const costText = (cost) => Object.entries(cost).map(([r, n]) => `${n} ${RES_NAME[r]}`).join(" · ");
 
   const pieceAt = (st, col, row) => st.pieces.find((p) => p.col === col && p.row === row) || null;
   const has = (list, col, row) => list.some((c) => c.col === col && c.row === row);
   const canAfford = (inv, cost) => Object.entries(cost).every(([r, n]) => (inv?.[r] || 0) >= n);
   const pay = (inv, cost) => { for (const [r, n] of Object.entries(cost)) inv[r] -= n; };
-  const isUnit = (p) => p.kind === "villager" || p.kind === "soldier";
+  const isUnit = (p) => p.kind in UNITS;
   const isBuilding = (p) => p.kind in HP;
 
-  // Das Zeitalter hängt an den stehenden Gebäuden: Stadt -> Städte, Dorf -> Dörfer, sonst Hütten.
-  // Wird das Dorf zerstört, fällt man zurück: Kaserne, Marktplatz und Karten ruhen, bis wieder eins steht.
+  // Das Zeitalter hängt an den stehenden Gebäuden: Fabrik -> Fabriken, Stadt -> Städte, Dorf -> Dörfer, sonst Hütten.
+  // Wird das Gebäude zerstört, fällt man zurück: was ein höheres Zeitalter braucht, ruht, bis wieder eins steht.
+  const AGE_BY = { factory: 3, city: 2, village: 1 };
   function ageOf(st, who) {
-    const own = st.pieces.filter((p) => p.owner === who);
-    return own.some((p) => p.kind === "city") ? 2 : own.some((p) => p.kind === "village") ? 1 : 0;
+    let a = 0;
+    for (const p of st.pieces) if (p.owner === who && AGE_BY[p.kind] > a) a = AGE_BY[p.kind];
+    return a;
   }
   // Arbeitet das Gebäude gerade (Kaserne/Marktplatz nur mit Dorf)?
   // Mauern stehen einfach und halten auch ohne Dorf.
   const works = (st, b) => b.kind === "wall" || ageOf(st, b.owner) >= (BUILDINGS[b.kind]?.age || 0);
-  const needAge = (age) => (age >= 2 ? "Dafür brauchst du eine Stadt." : "Dafür brauchst du ein Dorf.");
+  const NEED = ["", "ein Dorf", "eine Stadt", "eine Fabrik"];
+  const needAge = (age) => `Dafür brauchst du ${NEED[age]}.`;
 
   // Wüste: ein abgeerntetes Rohstoff-Plättchen. Man kann darüber laufen,
   // aber dort nichts bauen oder hinstellen und nichts mehr einsammeln.
@@ -165,7 +233,25 @@
     if (p.kind !== "soldier" || st.used.includes(p.id)) return [];
     return board.neighbors(board.cell(p.col, p.row))
       .map((c) => pieceAt(st, c.col, c.row))
-      .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || isBuilding(t)));
+      .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || t.kind === "cannon" || isBuilding(t)));
+  }
+  // Alle Felder im Umkreis von n Schritten (ohne Rücksicht auf Hindernisse)
+  function within(board, from, n) {
+    const seen = new Set([from.key]);
+    let ring = [from];
+    for (let i = 0; i < n; i++) {
+      const next = [];
+      for (const c of ring) for (const x of board.neighbors(c)) if (x && !seen.has(x.key)) { seen.add(x.key); next.push(x); }
+      ring = next;
+    }
+    return seen;
+  }
+  // Kanone/Außenposten: alle Gegner in Reichweite (schießt über Mauern hinweg)
+  function shotTargets(board, st, p) {
+    const w = SHOOT[p.kind];
+    if (!w || st.turn !== p.owner || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
+    const area = within(board, board.cell(p.col, p.row), w.range);
+    return st.pieces.filter((t) => t.owner !== p.owner && area.has(`${t.col},${t.row}`));
   }
 
   // Freie Felder, auf die eine gekaufte Einheit kann
@@ -186,14 +272,20 @@
   }
   function buyable(st, who, unit) {
     const from = st.pieces.filter((p) => p.owner === who && UNITS[unit].from.includes(p.kind));
-    if (!from.length) return unit === "soldier" ? "Dafür brauchst du eine Kaserne." : "Dafür brauchst du eine Hütte oder ein Dorf.";
-    if (!from.some((b) => works(st, b))) return "Ohne Dorf bildet die Kaserne nicht aus.";
+    if (!from.length) return { soldier: "Dafür brauchst du eine Kaserne.", cannon: "Dafür brauchst du ein Arsenal." }[unit] || "Dafür brauchst du eine Hütte oder ein Dorf.";
+    if (!from.some((b) => works(st, b))) return `${needAge(Math.min(...from.map((b) => BUILDINGS[b.kind]?.age || 0)))} Bis dahin ruht ${LABEL[from[0].kind] === "Arsenal" ? "das Arsenal" : "die Kaserne"}.`;
     return null;
   }
-  function cardable(st, who) {
-    const m = st.pieces.filter((p) => p.owner === who && p.kind === "marketplace");
-    if (!m.length) return "Dafür brauchst du einen Marktplatz.";
-    if (!m.some((b) => works(st, b))) return "Ohne Dorf hat der Marktplatz zu.";
+  // Kann dieses Gebäude gerade eine Karte verkaufen?
+  function cardLock(st, b) {
+    if (!CARDS[b.kind]) return "Hier gibt es keine Karten.";
+    if (!works(st, b)) return `${needAge(BUILDINGS[b.kind].age)} Bis dahin ist hier zu.`;
+    return null;
+  }
+  function upgradeLock(st, b) {
+    if (b.kind !== "wall") return "Nur Mauern lassen sich ausbauen.";
+    if (b.level === 2) return "Die Mauer ist schon auf Stufe 2.";
+    if (ageOf(st, b.owner) < WALL2.age) return `Erst im ${AGES[WALL2.age]}. ${needAge(WALL2.age)}`;
     return null;
   }
 
@@ -216,8 +308,9 @@
     }
     for (const p of st.pieces) {
       if (p.kind === "villager" && !/-\d+$/.test(p.id)) p.id += "-0";
-      if (isBuilding(p)) p.hp ??= HP[p.kind];
+      if (isBuilding(p)) p.hp ??= maxHp(p);
     }
+    for (const e of st.order) for (const c of st.cards[e]) c.type ??= "markt";
     return st;
   }
 
@@ -278,23 +371,23 @@
     st.news = { n: (st.news?.n || 0) + 1, text };
   }
 
-  // Fußsoldat greift an: Dorfbewohner sterben sofort, Gebäude verlieren 1 Haltbarkeit
-  function hit(st, soldier, t) {
-    st.used.push(soldier.id);
+  // Angriff: Einheiten sterben sofort, Gebäude verlieren dmg Haltbarkeit (Fußsoldat 1, Kanone 2, Außenposten 1)
+  function hit(st, by, t, dmg = 1) {
+    st.used.push(by.id);
     st.actions -= 1;
-    const by = st.names?.[soldier.owner] || soldier.owner, of = st.names?.[t.owner] || t.owner;
+    const bn = st.names?.[by.owner] || by.owner, of = st.names?.[t.owner] || t.owner;
     if (!isBuilding(t)) {
       st.pieces = st.pieces.filter((x) => x.id !== t.id);
-      news(st, `${LABEL.soldier} von ${by} hat einen ${LABEL.villager} von ${of} getötet.`);
+      news(st, `${LABEL[by.kind]} von ${bn} hat ${t.kind === "cannon" ? "eine" : "einen"} ${LABEL[t.kind]} von ${of} ${t.kind === "cannon" ? "zerstört" : "getötet"}.`);
       return;
     }
-    t.hp = (t.hp ?? HP[t.kind]) - 1;
-    if (t.hp > 0) return news(st, `${by} greift ${LABEL[t.kind]} von ${of} an – Haltbarkeit noch ${t.hp}/${HP[t.kind]}.`);
+    t.hp = (t.hp ?? maxHp(t)) - dmg;
+    if (t.hp > 0) return news(st, `${LABEL[by.kind]} von ${bn} trifft ${LABEL[t.kind]} von ${of} – Haltbarkeit noch ${t.hp}/${maxHp(t)}.`);
     const before = ageOf(st, t.owner);
     st.pieces = st.pieces.filter((x) => x.id !== t.id);
     const age = ageOf(st, t.owner);
     news(st, `${LABEL[t.kind]} von ${of} wurde zerstört!` + (age < before
-      ? ` ${of} ist zurück im ${AGES[age]}${age < 1 ? " – Kaserne, Marktplatz und Karten ruhen, bis wieder ein Dorf steht" : ""}.`
+      ? ` ${of} ist zurück im ${AGES[age]} – was ein höheres Zeitalter braucht, ruht, bis wieder ${NEED[before]} steht.`
       : ""));
   }
 
@@ -347,11 +440,12 @@
     if (!who || st.turn !== who || !st.players[who]) return false;
     const inv = st.inv[who] || {};
     const own = st.pieces.filter((p) => p.owner === who);
-    if (st.actions > 0 && own.some((p) => reachable(board, st, p).length || collectable(board, st, p).length || targets(board, st, p).length))
+    if (st.actions > 0 && own.some((p) => reachable(board, st, p).length || collectable(board, st, p).length || targets(board, st, p).length || shotTargets(board, st, p).length))
       return true;
     for (const [u, def] of Object.entries(UNITS))
       if (!buyable(st, who, u) && canAfford(inv, def.cost) && spawnCells(board, st, who, u).length) return true;
-    if (!cardable(st, who) && canAfford(inv, CARD.cost)) return true;
+    if (own.some((b) => CARDS[b.kind] && !cardLock(st, b) && canAfford(inv, CARDS[b.kind].cost))) return true;
+    if (own.some((b) => b.kind === "wall" && !upgradeLock(st, b) && canAfford(inv, WALL2.cost))) return true;
     for (const [k, def] of Object.entries(BUILDINGS))
       if (!buildable(st, who, k) && canAfford(inv, def.cost) && own.some((p) => p.kind === "villager" && placeAround(board, st, p).length)) return true;
     return false;
@@ -364,7 +458,9 @@
   //   { a: "buy",     unit, col, row }      Einheit kaufen (keine Aktion)
   //   { a: "build",   kind, id, col, row }  Dorfbewohner baut daneben ein Gebäude (keine Aktion)
   //   { a: "group",   ids, dir }            mehrere Figuren je einen Schritt in Richtung dir (je 1 Aktion)
-  //   { a: "card",    id }                  am Marktplatz id eine Karte kaufen (keine Aktion)
+  //   { a: "card",    id }                  am Marktplatz/Burg/Kirche id eine Karte kaufen (keine Aktion)
+  //   { a: "upgrade", id }                  Mauer id auf Stufe 2 ausbauen (keine Aktion)
+  //   { a: "shoot",   id, target }          Kanone/Außenposten id schießt auf target (1 Aktion)
   //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
     if (st.turn !== who) return "Du bist nicht am Zug.";
@@ -391,11 +487,38 @@
 
     if (m.a === "card") {
       const b = st.pieces.find((x) => x.id === m.id);
-      if (!b || b.owner !== who || b.kind !== "marketplace") return "Das ist nicht dein Marktplatz.";
-      if (!works(st, b)) return "Ohne Dorf hat der Marktplatz zu.";
-      if (!canAfford(inv, CARD.cost)) return `Dafür brauchst du ${costText(CARD.cost)}.`;
-      pay(inv, CARD.cost);
-      st.cards[who].push({ id: `card-${st.nextId++}` });
+      if (!b || b.owner !== who || !CARDS[b.kind]) return "Hier kannst du keine Karten kaufen.";
+      const lock = cardLock(st, b);
+      if (lock) return lock;
+      const c = CARDS[b.kind];
+      if (!canAfford(inv, c.cost)) return `Dafür brauchst du ${costText(c.cost)}.`;
+      pay(inv, c.cost);
+      st.cards[who].push({ id: `card-${st.nextId++}`, type: c.type });
+      return null;
+    }
+
+    if (m.a === "upgrade") {
+      const b = st.pieces.find((x) => x.id === m.id);
+      if (!b || b.owner !== who) return "Das ist nicht deine Mauer.";
+      const lock = upgradeLock(st, b);
+      if (lock) return lock;
+      if (!canAfford(inv, WALL2.cost)) return `Dafür brauchst du ${costText(WALL2.cost)}.`;
+      pay(inv, WALL2.cost);
+      b.hp = (b.hp ?? HP.wall) + (WALL2.hp - HP.wall);
+      b.level = 2;
+      return null;
+    }
+
+    if (m.a === "shoot") {
+      const b = st.pieces.find((x) => x.id === m.id);
+      if (!b || b.owner !== who || !SHOOT[b.kind]) return "Damit kannst du nicht schießen.";
+      if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
+      if (isBuilding(b) && !works(st, b)) return `${needAge(BUILDINGS[b.kind].age)} Bis dahin schießt er nicht.`;
+      if (st.used.includes(b.id) || st.moved.includes(b.id)) return `${LABEL[b.kind]} war in diesem Zug schon dran.`;
+      const t = shotTargets(board, st, b).find((x) => x.id === m.target);
+      if (!t) return `Kein Gegner in Reichweite (${SHOOT[b.kind].range} Felder).`;
+      hit(st, b, t, SHOOT[b.kind].dmg);
+      if (st.actions <= 0) startTurn(st, nextTurn(st, who));
       return null;
     }
 
@@ -463,7 +586,7 @@
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works },
+    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works },
     mount(root, ctx) {
       // Links das Spielfeld, rechts das Seitenpanel (Zug, Spieler, Rohstoffe, Bauen)
       root.classList.add("lg-wrap");
@@ -560,12 +683,12 @@
         group = mine ? group.filter((id) => { const x = st.pieces.find((y) => y.id === id); return x && x.owner === me && canWalk(st, x); }) : [];
 
         for (const p of st.pieces) {
-          const used = isUnit(p) && p.owner === st.turn && st.used.includes(p.id);
+          const used = (isUnit(p) || SHOOT[p.kind]) && p.owner === st.turn && (st.used.includes(p.id) || st.moved.includes(p.id) && p.kind === "cannon");
           let extra = used ? " (in diesem Zug schon dran)" : "", bar = "";
           const idle = isBuilding(p) && !works(st, p);
           if (isBuilding(p)) {
-            const max = HP[p.kind], hp = p.hp ?? max;
-            extra = ` · Haltbarkeit ${hp}/${max}` + (idle ? " · ruht (kein Dorf)" : "");
+            const max = maxHp(p), hp = p.hp ?? max;
+            extra = `${p.level === 2 ? " (Stufe 2)" : ""} · Haltbarkeit ${hp}/${max}` + (idle ? ` · ruht (${needAge(BUILDINGS[p.kind].age).replace("Dafür brauchst du ", "braucht ").replace(".", "")})` : "") + (used ? " · hat geschossen" : "");
             if (hp < max) {
               const w = R * 1.3, f = hp / max;
               bar = `<g class="lg-hp"><rect x="${-w / 2}" y="${R * 0.58}" width="${w}" height="${R * 0.2}" rx="${R * 0.1}" fill="#1b1f27" stroke="#fff" stroke-width="${R * 0.04}"/>`
@@ -573,7 +696,7 @@
             }
           }
           const title = `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${extra}</title>`;
-          const g = board.place(board.cell(p.col, p.row), title + ART[p.kind](slotOf(p.owner)) + bar, p.id);
+          const g = board.place(board.cell(p.col, p.row), title + ART[p.kind === "wall" && p.level === 2 ? "wall2" : p.kind](slotOf(p.owner)) + bar, p.id);
           if (used) g.classList.add("lg-used");
           if (idle) g.classList.add("lg-idle");
           drawn.add(p.id);
@@ -613,11 +736,17 @@
           .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)))
           .map(([k, b]) => button(`lg-build ${k}`, BUILD_LABEL[k], b.cost, ok(b.cost, bLock(k)), bLock(k), inv));
         const cards = st.cards?.[me] || [];
+        // Karten nach Sorte; wirken nur, solange das Zeitalter des Gebäudes erreicht ist
+        const myAge = ageOf(st, me);
+        const cardOff = (c) => myAge < BUILDINGS[CARD_FROM[c.type] || "marketplace"].age;
         const cardSec = `<div class="lg-sec"><div class="lg-sec-title"><span>Karten</span><span>${cards.length}</span></div>`
           + (cards.length
-            ? `<div class="lg-cards">${cards.map(() => `<div class="lg-card${ageOf(st, me) < 1 ? " lg-off" : ""}" title="Karte – Wirkung kommt später">${icon("card")}</div>`).join("")}</div>`
-              + (ageOf(st, me) < 1 ? `<p class="lg-tip">Ohne Dorf wirken deine Karten nicht.</p>` : "")
-            : `<p class="lg-tip">Karten kaufst du am Marktplatz.</p>`) + `</div>`;
+            ? `<div class="lg-cards">${["markt", "burg", "kirche"].flatMap((t) => cards.filter((c) => c.type === t)).map((c) => {
+                const def = CARDS[CARD_FROM[c.type]];
+                return `<div class="lg-card lg-card-${c.type}${cardOff(c) ? " lg-off" : ""}" title="${def.name} – Wirkung kommt später${cardOff(c) ? ` · wirkt erst wieder mit ${NEED[BUILDINGS[CARD_FROM[c.type]].age]}` : ""}">${icon("card")}</div>`;
+              }).join("")}</div>`
+              + (cards.some(cardOff) ? `<p class="lg-tip">Graue Karten wirken gerade nicht, dir fehlt das Zeitalter.</p>` : "")
+            : `<p class="lg-tip">Karten kaufst du am Marktplatz, später an Burg und Kirche.</p>`) + `</div>`;
         const endBtn = `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>${icon("skip")}Zug beenden</button>`;
         // Gruppe: Richtungsknöpfe
         const gp = groupPieces();
@@ -647,7 +776,7 @@
         board.highlight(reach, "lg-reach");
         board.highlight(gp.length > 1 ? gp.map((x) => board.cell(x.col, x.row)) : [], "lg-group-sel");
         board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
-        board.highlight(p && acts && !placing ? targets(board, st, p).map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
+        board.highlight(p && acts && !placing ? [...targets(board, st, p), ...shotTargets(board, st, p)].map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
         board.highlight(placeCells(), "lg-spawn");
         renderMenu();
       }
@@ -673,9 +802,26 @@
       document.addEventListener("keydown", onKey);
 
       // ---------- Gebäude-Menü (Hütte/Dorf: Dorfbewohner, Kaserne: Fußsoldat) ----------
-      const MENU = { hut: ["villager"], village: ["villager"], city: ["villager"], barracks: ["soldier"], marketplace: ["card"], wall: [] };
-      const BUY_LABEL = { villager: "Dorfbewohner kaufen", soldier: "Fußsoldat ausbilden", card: "Karte kaufen" };
-      const BUILD_LABEL = { village: "Dorf bauen", barracks: "Kaserne bauen", marketplace: "Marktplatz bauen", wall: "Mauer bauen", city: "Stadt bauen" };
+      const MENU = {
+        hut: ["villager"], village: ["villager"], city: ["villager"], barracks: ["soldier"], arsenal: ["cannon"],
+        marketplace: ["card"], castle: ["card"], church: ["card"], wall: ["upgrade"], outpost: ["shoot"], factory: [], bank: [],
+      };
+      const BUY_LABEL = { villager: "Dorfbewohner kaufen", soldier: "Fußsoldat ausbilden", cannon: "Kanone bauen" };
+      const BUILD_LABEL = {
+        village: "Dorf bauen", barracks: "Kaserne bauen", marketplace: "Marktplatz bauen", wall: "Mauer bauen", city: "Stadt bauen",
+        castle: "Burg bauen", factory: "Fabrik bauen", arsenal: "Arsenal bauen", church: "Kirche bauen", outpost: "Außenposten bauen", bank: "Bank bauen",
+      };
+      const NOTE = {
+        wall: "Hält Angreifer auf. Jeder Treffer kostet Haltbarkeit.",
+        marketplace: "Karten bringen später Boosts. Noch ohne Wirkung.",
+        castle: "Burgkarten bringen später eigene Effekte. Noch ohne Wirkung.",
+        church: "Kirchenkarten sind später die stärksten. Noch ohne Wirkung.",
+        outpost: "Schießt einmal pro Zug auf Gegner bis 5 Felder weit, auch über Mauern.",
+        arsenal: "Kanonen schießen 5 Felder weit und machen doppelten Schaden an Gebäuden.",
+        factory: "Bringt dich ins Fabrikzeitalter: Arsenal, Kirche, Außenposten und Bank.",
+        bank: "Wirkung kommt später.",
+        city: "Bringt dich ins Städtezeitalter: Burg, Fabrik und Mauer Stufe 2.",
+      };
 
       function openMenu(b) {
         menuFor = b.id;
@@ -696,25 +842,51 @@
         const free = placeAround(board, st, b).length;
         const on = works(st, b);
         const rows = MENU[b.kind].map((u) => {
-          const card = u === "card";
-          const cost = card ? CARD.cost : UNITS[u].cost;
-          const why = !on ? needAge(BUILDINGS[b.kind].age) : !canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : !card && !free ? "Rundherum ist kein Feld frei." : "";
+          let cost = null, why = "", pic, label;
+          if (u === "card") {
+            const c = CARDS[b.kind];
+            cost = c.cost;
+            why = cardLock(st, b) || (!canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : "");
+            pic = `<span class="lg-menu-card lg-card-${c.type}">${icon("card")}</span>`;
+            label = `${c.name} kaufen`;
+          } else if (u === "upgrade") {
+            if (b.level === 2) return "";
+            cost = WALL2.cost;
+            why = upgradeLock(st, b) || (!canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : "");
+            pic = `<svg viewBox="-20 -20 40 40">${ART.wall2(slotOf(me))}</svg>`;
+            label = `Auf Stufe 2 ausbauen (${WALL2.hp} Haltbarkeit)`;
+          } else if (u === "shoot") {
+            const n = shotTargets(board, st, b).length;
+            why = !on ? needAge(BUILDINGS[b.kind].age) : st.used.includes(b.id) ? "Hat in diesem Zug schon geschossen." : st.actions <= 0 ? "Keine Aktionen mehr." : !n ? "Kein Gegner in 5 Feldern Reichweite." : "";
+            pic = `<span class="lg-menu-card lg-shoot-ic">${icon("target")}</span>`;
+            label = `Schießen${n ? ` · ${n} ${n === 1 ? "Ziel" : "Ziele"}` : ""}<small class="lg-menu-sub">1 Aktion</small>`;
+          } else {
+            cost = UNITS[u].cost;
+            why = !on ? needAge(BUILDINGS[b.kind].age) : !canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : !free ? "Rundherum ist kein Feld frei." : "";
+            pic = `<svg viewBox="-20 -20 40 40">${ART[u](slotOf(me))}</svg>`;
+            label = BUY_LABEL[u];
+          }
           return `<button class="lg-btn lg-menu-buy" data-unit="${u}" ${why ? "disabled" : ""} title="${esc(why)}">`
-            + (card ? `<span class="lg-menu-card">${icon("card")}</span>` : `<svg viewBox="-20 -20 40 40">${ART[u](slotOf(me))}</svg>`)
-            + `<span>${BUY_LABEL[u]}${costIcons(cost, inv)}</span></button>`;
+            + `${pic}<span>${label}${cost ? costIcons(cost, inv) : ""}</span></button>`;
         }).join("");
-        const max = HP[b.kind], hp = b.hp ?? max;
+        const max = maxHp(b), hp = b.hp ?? max;
         const hpRow = `<div class="lg-menu-hp" title="Haltbarkeit">${icon("shield")}<div class="lg-hpbar"><i style="width:${(100 * hp) / max}%"></i></div><b>${hp}/${max}</b></div>`;
-        const note = !on ? `<p class="lg-menu-note">${icon("lock")}Ruht, bis du wieder ein Dorf hast.</p>`
-          : b.kind === "wall" ? `<p class="lg-menu-note">Hält Angreifer auf. Jeder Treffer kostet 1 Haltbarkeit.</p>`
-          : b.kind === "marketplace" ? `<p class="lg-menu-note">Karten bringen später Boosts. Noch ohne Wirkung.</p>` : "";
-        menu.innerHTML = `<div class="lg-menu-head" style="--c:${slotOf(me).color}">${LABEL[b.kind]}<button class="lg-menu-x" title="Schließen">${icon("x")}</button></div>${hpRow}${rows}${note}`;
+        const note = !on ? `<p class="lg-menu-note">${icon("lock")}Ruht, bis du wieder ${NEED[BUILDINGS[b.kind].age]} hast.</p>`
+          : NOTE[b.kind] ? `<p class="lg-menu-note">${NOTE[b.kind]}</p>` : "";
+        menu.innerHTML = `<div class="lg-menu-head" style="--c:${slotOf(me).color}">${LABEL[b.kind]}${b.level === 2 ? " · Stufe 2" : ""}<button class="lg-menu-x" title="Schließen">${icon("x")}</button></div>${hpRow}${rows}${note}`;
         menu.querySelector(".lg-menu-x").onclick = () => { closeMenu(); render(); };
         menu.querySelectorAll(".lg-menu-buy").forEach((btn) => {
           btn.onclick = () => {
             const u = btn.dataset.unit;
             if (u === "card") return send({ a: "card", id: b.id }, true);
+            if (u === "upgrade") return send({ a: "upgrade", id: b.id }, true);
             menuFor = null;
+            if (u === "shoot") {
+              picked = b.id;
+              info.textContent = `${LABEL[b.kind]}: klick einen rot markierten Gegner an`;
+              render();
+              return;
+            }
             startPlace("buy", u, b.id);
           };
         });
@@ -794,7 +966,7 @@
           return;
         }
         info.textContent = a === "buy"
-          ? `Neuer ${LABEL[kind]}: wähle ein grün markiertes Feld neben ${{ hut: "der Hütte", village: "dem Dorf", city: "der Stadt", barracks: "der Kaserne" }[st.pieces.find((x) => x.id === from)?.kind] || "deinem Gebäude"}`
+          ? `Neuer ${LABEL[kind]}: wähle ein grün markiertes Feld neben ${{ hut: "der Hütte", village: "dem Dorf", city: "der Stadt", barracks: "der Kaserne", arsenal: "dem Arsenal" }[st.pieces.find((x) => x.id === from)?.kind] || "deinem Gebäude"}`
           : `${LABEL[kind]}: wähle ein grün markiertes Feld neben dem Dorfbewohner`;
         render();
       }
@@ -919,6 +1091,7 @@
           // Ausgewählte Figur: angreifen, laufen, einsammeln
           if (sel && !placing && st.actions > 0) {
             if (p && targets(board, st, sel).includes(p)) return send({ a: "attack", id: sel.id, target: p.id });
+            if (p && shotTargets(board, st, sel).includes(p)) return send({ a: "shoot", id: sel.id, target: p.id });
             if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, sel.kind === "soldier");
             if (has(collectable(board, st, sel), c.col, c.row)) return send({ a: "collect", id: sel.id, col: c.col, row: c.row });
           }

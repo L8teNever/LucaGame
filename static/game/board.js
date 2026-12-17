@@ -29,10 +29,10 @@
   const center = (col, row) => [col * 1.5 * R, row * H + (col % 2 === 0 ? H / 2 : 0)];
 
   // Rohstoff-Felder (Kürzel -> Art). Die Bilder stehen unten in TILE_ART.
-  const TYPES = { W: "weizen", H: "holz", S: "schafe", L: "lehm", St: "stein", E: "eisen" };
+  const TYPES = { W: "weizen", H: "holz", S: "schafe", L: "lehm", St: "stein", E: "eisen", K: "kohle" };
   const NAMES = {
     weizen: "Weizen", holz: "Holz (Wald)", schafe: "Schafe (Fleisch)",
-    lehm: "Lehm", stein: "Steinmine", eisen: "Eisenmine",
+    lehm: "Lehm", stein: "Steinmine", eisen: "Eisenmine", kohle: "Kohlemine",
   };
 
   // Je Reihe 5 Felder links und 5 rechts, dazwischen je ein leeres Feld.
@@ -42,14 +42,14 @@
   const LAYOUT = [
     // Rasterzeile, links, rechts (Kürzel durch Leerzeichen getrennt)
     [2, "S H L E L", "S St H S W"],
-    [4, "St H L H S", "St L S L St"],
+    [4, "K H L H S", "St L S L K"],
     [6, "W S St L H", "L H W H St"],
     [8, "L St H L S", "H St E S L"],
     [10, "St H S St H", "St S H St H"],
     [14, "H St H S St", "H St S H St"],
     [16, "L S E St H", "S L H St L"],
     [18, "St H W H L", "H L St S W"],
-    [20, "St L S L St", "S H L H St"],
+    [20, "K L S L St", "S H L H K"],
     [22, "W S H St S", "L E L H S"],
   ];
 
@@ -172,6 +172,13 @@
             <polygon points=".35,-.7 .55,-.25 .2,-.35" fill="#c4c6c6"/>
             ${mine("#7a5a3a")}
             <circle cx="-.62" cy=".62" r=".13" fill="#b9bbbb"/><circle cx=".6" cy=".64" r=".11" fill="#9a9c9d"/>`,
+    },
+    kohle: {
+      base: "#2a2522", edge: "#0d0b0a",
+      art: `<path d="M-1 .55 Q-.4 .3 .1 .5 T1 .4 V1 H-1 Z" fill="#4a3f38"/>
+            ${[[-.45, .2, .26], [.1, .05, .32], [.5, .3, .22], [-.1, .55, .24], [.42, -.3, .18], [-.5, -.3, .2]]
+              .map(([x, y, r]) => `<polygon points="${x - r},${y} ${x - r * .4},${y - r * .8} ${x + r * .6},${y - r * .7} ${x + r},${y + r * .1} ${x + r * .3},${y + r * .8} ${x - r * .7},${y + r * .6}" fill="#151312" stroke="#5a504a" stroke-width=".035"/>`).join("")}
+            <path d="M.02 -.05 l.12 -.1 M-.5 .12 l.1 -.07" stroke="#8a8f99" stroke-width=".04" stroke-linecap="round"/>`,
     },
     eisen: {
       base: "#3a3c3f", edge: "#17181a",
