@@ -859,6 +859,7 @@
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählte eigene Figur (id)
       let placing = null;   // { a: "buy"|"build", kind, from? } – Feld wird gerade gewählt
+      let focused = false;  // Simon-Karte schon auf die eigene Hütte gerichtet?
       let menuFor = null;   // id des Gebäudes, dessen Menü offen ist
       let group = [];       // Mehrfachauswahl (Strg+Klick): ids eigener Figuren
       let cardSel = null;   // aufgeklappte Karte (id)
@@ -915,6 +916,7 @@
         + `<span class="lg-act-ic">${icon(lock ? "lock" : "hammer")}</span><span class="lg-act-txt">${label}${cost ? costIcons(cost, inv) : ""}</span></button>`;
 
       function render() {
+        focusHome();
         for (const id of drawn) board.remove(id);
         drawn.clear();
         if (!st) {
@@ -1400,11 +1402,31 @@
         stage.append(info, menu);
         drawn.clear();
         board.on("click", onBoardClick);
-        // Große Karte: zu Beginn auf die eigene Hütte schauen
-        const hut = st.pieces?.find((p) => p.kind === "hut" && p.owner === me);
-        if (id === "simon" && hut && board.focus) board.focus(board.cell(hut.col, hut.row));
+        board.on("context", onBoardContext);
+        focused = false;
+      }
+      // Große Karte: einmal zu Beginn auf die eigene Hütte schauen
+      function focusHome() {
+        if (focused || board.mapId !== "simon" || !st) return;
+        const hut = st.pieces.find((p) => p.kind === "hut" && p.owner === me);
+        if (!hut) return;
+        focused = true;
+        board.focus(board.cell(hut.col, hut.row));
       }
       board.on("click", onBoardClick);
+      board.on("context", onBoardContext);
+      // Rechtsklick auf eigenen Dorfbewohner oder eigenes Gebäude: dessen Menü (nochmal = zu)
+      function onBoardContext(c) {
+        if (!st || playing) return;
+        const p = pieceAt(st, c.col, c.row);
+        const hadMenu = menuFor;
+        closeMenu();
+        if (!p || p.owner !== me || !myTurn() || !(p.kind === "villager" || MENU[p.kind])) return render();
+        if (hadMenu === p.id) return render();
+        group = [];
+        board.select(null);
+        openMenu(p);
+      }
       function onBoardClick(c, e) {
         if (!st) return;
         const hadMenu = menuFor;
@@ -1500,16 +1522,14 @@
             info.textContent = "";
           } else {
             picked = p.id;
-            // Dorfbewohner: Bau-Menü direkt daneben öffnen
-            if (p.kind === "villager") menuFor = p.id;
             const done = st.used.includes(p.id);
             info.textContent = st.actions <= 0 ? "Du hast keine Aktionen mehr – beende deinen Zug."
               : p.kind === "soldier"
                 ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
                   : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
                   : "Fußsoldat: blau = laufen, rot = angreifen")
-                : done ? "Schon dran gewesen – er kann aber noch bauen (Menü daneben)"
-                : "Dorfbewohner: blau = laufen, gold = einsammeln, im Menü daneben bauen";
+                : done ? "Schon dran gewesen – er kann aber noch bauen (Rechtsklick)"
+                : "Dorfbewohner: blau = laufen, gold = einsammeln, Rechtsklick = bauen";
           }
           render();
           return;
