@@ -325,6 +325,8 @@
 
   // Figur einen Schritt laufen lassen (Prüfung vorher). Fußsoldaten greifen danach ggf. an.
   function walkStep(board, st, p, col, row) {
+    // Letzte Absicherung: nur ein Schritt auf ein direkt benachbartes, freies, begehbares Feld
+    if (!canWalk(st, p) || !has(freeAround(board, st, p), col, row)) return false;
     p.col = col;
     p.row = row;
     st.actions -= 1;
@@ -336,6 +338,7 @@
       else if (t.length > 1 && st.actions > 0) st.moved.push(p.id);
       else st.used.push(p.id);
     } else st.used.push(p.id);
+    return true;
   }
 
   // Kann der Spieler in diesem Zug überhaupt noch etwas machen?
@@ -407,7 +410,7 @@
       for (const p of groupOrder(board, st, units, m.dir)) {
         if (st.actions <= 0) break;
         const t = stepCell(board, p, m.dir);
-        if (t && has(reachable(board, st, p), t.col, t.row)) { walkStep(board, st, p, t.col, t.row); moved++; }
+        if (t && has(reachable(board, st, p), t.col, t.row)) { if (walkStep(board, st, p, t.col, t.row)) moved++; }
       }
       if (!moved) return `Keine der Figuren kann ${DIR_NAME[m.dir]} laufen.`;
       if (st.actions <= 0) startTurn(st, nextTurn(st, who));
@@ -439,7 +442,7 @@
 
     if (m.a === "walk") {
       if (!has(reachable(board, st, p), m.col, m.row)) return "Dahin kann er nicht laufen.";
-      walkStep(board, st, p, m.col, m.row);
+      if (!walkStep(board, st, p, m.col, m.row)) return "Dahin kann er nicht laufen.";
     } else if (m.a === "collect") {
       const c = board.cell(m.col, m.row);
       if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
@@ -895,8 +898,8 @@
         // Gruppe: Klick auf ein blaues Feld = alle in diese Richtung
         const gp = mine ? groupPieces() : [];
         if (gp.length > 1) {
-          const from = gp.find((x) => has(reachable(board, st, x), c.col, c.row))
-            || gp.find((x) => dirOf(board, x, c) >= 0);
+          // nur echte blaue Felder zählen, nicht Rohstoffe oder Gebäude daneben
+          const from = gp.find((x) => has(reachable(board, st, x), c.col, c.row));
           if (from && !p) return groupMove(dirOf(board, from, c));
           group = [];
         }

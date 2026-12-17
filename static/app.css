@@ -239,7 +239,8 @@ dialog input:focus { border-color: var(--accent); }
 .lg-board .lg-reach { fill: rgba(37, 99, 235, .28); stroke: #2563eb; stroke-width: 2; }
 .lg-board .lg-collect { fill: rgba(255, 196, 0, .3); stroke: #e0a800; stroke-width: 3; }
 .lg-board .lg-spawn { fill: rgba(22, 163, 74, .28); stroke: #16a34a; stroke-width: 2; }
-.lg-board .lg-piece.lg-used { filter: grayscale(1); opacity: .45; }
+/* deckend, damit das Feld darunter nicht durchscheint (sah aus wie "in der Kachel") */
+.lg-board .lg-piece.lg-used { filter: grayscale(1) brightness(1.08) contrast(.8); }
 .lg-board .lg-piece.lg-idle > :not(.lg-hp):not(title) { filter: grayscale(.85); opacity: .6; }
 .lg-board .lg-attack { fill: rgba(220, 38, 38, .3); stroke: #dc2626; stroke-width: 3; }
 .lg-board .lg-group-sel { fill: rgba(255, 214, 0, .22); stroke: #ffb300; stroke-width: 3; }
