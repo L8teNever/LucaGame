@@ -174,13 +174,42 @@
     soldier: { cost: { schafe: 1, eisen: 1 }, from: ["barracks"] },
     cannon: { cost: { schafe: 1, eisen: 1, kohle: 1, weizen: 1 }, from: ["arsenal"] },
   };
-  // Karten: je Gebäude eine eigene Sorte. Noch ohne Wirkung (Platzhalter für spätere Boosts).
+  // Karten: je Gebäude eine eigene Sorte (Markt, Burg, Kirche). Beim Kauf wird eine Karte der Sorte zufällig gezogen.
   const CARDS = {
     marketplace: { type: "markt", name: "Marktkarte", cost: { eisen: 2, lehm: 1 } },
     castle: { type: "burg", name: "Burgkarte", cost: { eisen: 3, schafe: 2, kohle: 2 } },
     church: { type: "kirche", name: "Kirchenkarte", cost: { eisen: 4, schafe: 3, kohle: 3 } },
   };
   const CARD_FROM = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [c.type, k]));
+  // Kartenwirkungen. Einsetzen kostet keine Aktion.
+  // aim: none | own (eigene Einheit) | enemyBuilding | enemyUnit | player | cell | ambush (eigene Einheit, dann gegn. Fußsoldat) | passive
+  const EFFECTS = {
+    ernte: { tier: "markt", name: "Gute Ernte", aim: "none", text: "Diesen Zug bringt jedes Einsammeln doppelt so viele Rohstoffe." },
+    eilmarsch: { tier: "markt", name: "Eilmarsch", aim: "own", text: "Eine eigene Einheit darf in diesem Zug 2 Felder laufen." },
+    schild: { tier: "markt", name: "Schutzschild", aim: "own", text: "Eine eigene Einheit wehrt den nächsten Treffer ab." },
+    notmauer: { tier: "markt", name: "Notmauer", aim: "cell", text: "Stellt sofort eine Mauer auf ein freies Feld neben einer deiner Figuren." },
+    bauarbeiter: { tier: "markt", name: "Bauarbeiter", aim: "none", text: "Dein nächstes Gebäude in diesem Zug kostet nichts." },
+    leiter: { tier: "burg", name: "Belagerungsleiter", aim: "none", text: "In diesem Zug steigen deine Einheiten über Mauern auf das Feld dahinter." },
+    brand: { tier: "burg", name: "Brandstifter", aim: "enemyBuilding", text: "Zerstört sofort ein gegnerisches Gebäude." },
+    raeuber: { tier: "burg", name: "Räuber", aim: "player", text: "Nimm einem Gegner eine zufällige Karte weg." },
+    sabotage: { tier: "burg", name: "Sabotage", aim: "player", text: "Ein Gegner kann in seinem nächsten Zug keine Rohstoffe einsammeln." },
+    hinterhalt: { tier: "burg", name: "Hinterhalt", aim: "ambush", text: "Eine eigene Einheit springt auf das Feld eines gegnerischen Fußsoldaten. Der stirbt dabei." },
+    waffenruhe: { tier: "burg", name: "Waffenruhe", aim: "none", text: "Bis zu deinem nächsten Zug wird nicht angegriffen und nicht geschossen." },
+    verraeter: { tier: "kirche", name: "Verräter", aim: "enemyUnit", text: "Ein gegnerischer Fußsoldat oder eine Kanone läuft zu dir über." },
+    pest: { tier: "kirche", name: "Pest", aim: "none", text: "Alle gegnerischen Fußsoldaten und Kanonen sterben. Impfung oder Arzt schützen davor." },
+    impfung: { tier: "kirche", name: "Impfung", aim: "passive", text: "Schützt deine Einheiten einmal vor der Pest. Wirkt von selbst." },
+    arzt: { tier: "kirche", name: "Arzt", aim: "passive", text: "Rettet deine Einheiten einmal vor der Pest. Wirkt von selbst." },
+    baenker: { tier: "kirche", name: "Bänker", aim: "none", text: "Deine Bank zahlt sofort aus: je 2 Holz, Stein, Eisen, Weizen und Fleisch." },
+  };
+  const BANK_PAY = { holz: 2, stein: 2, eisen: 2, weizen: 2, schafe: 2 };
+  const fxOn = (st, key, who) => st.fx?.[key]?.[who] === st.turnNo;
+  // Zufällige Karte der Sorte; was man schon hat, wird nach Möglichkeit neu gezogen
+  function drawCard(st, who, tier) {
+    const pool = Object.keys(EFFECTS).filter((k) => EFFECTS[k].tier === tier);
+    const fresh = pool.filter((k) => !st.cards[who].some((c) => c.kind === k));
+    const from = fresh.length ? fresh : pool;
+    return from[Math.floor(Math.random() * from.length)];
+  }
   const costText = (cost) => Object.entries(cost).map(([r, n]) => `${n} ${RES_NAME[r]}`).join(" · ");
 
   const pieceAt = (st, col, row) => st.pieces.find((p) => p.col === col && p.row === row) || null;
@@ -212,6 +241,7 @@
     syncTiles(board, st);
   }
   const isUnit = (p) => p.kind in UNITS;
+  const costOf = (st, who, k) => (fxOn(st, "build", who) ? {} : BUILDINGS[k].cost); // Bauarbeiter: gratis
   const isBuilding = (p) => p.kind in HP;
 
   // Das Zeitalter hängt an den stehenden Gebäuden: Fabrik -> Fabriken, Stadt -> Städte, Dorf -> Dörfer, sonst Hütten.
@@ -249,12 +279,24 @@
 
   // Was eine Figur in diesem Zug noch darf
   const canWalk = (st, p) => isUnit(p) && !st.used.includes(p.id) && !st.moved.includes(p.id);
-  const reachable = (board, st, p) => (canWalk(st, p) ? freeAround(board, st, p) : []);
+  function reachable(board, st, p) {
+    if (!canWalk(st, p)) return [];
+    const out = freeAround(board, st, p);
+    // Belagerungsleiter: über eine Mauer direkt daneben auf das Feld dahinter
+    if (fxOn(st, "ladder", p.owner)) for (let d = 0; d < 6; d++) {
+      const n = stepCell(board, p, d);
+      if (n && pieceAt(st, n.col, n.row)?.kind === "wall") {
+        const b = stepCell(board, n, d);
+        if (b && walkable(board, st, b.col, b.row)) out.push(b);
+      }
+    }
+    return out;
+  }
   const collectable = (board, st, p) =>
-    p.kind === "villager" && canWalk(st, p) ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile" && !isDesert(st, c)) : [];
+    p.kind === "villager" && canWalk(st, p) && !st.fx?.sabotage?.[p.owner] ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile" && !isDesert(st, c)) : [];
   // Gegnerische Dorfbewohner und Gebäude direkt neben einem Fußsoldaten
   function targets(board, st, p) {
-    if (p.kind !== "soldier" || st.used.includes(p.id)) return [];
+    if (p.kind !== "soldier" || st.used.includes(p.id) || st.fx?.truce) return [];
     return board.neighbors(board.cell(p.col, p.row))
       .map((c) => pieceAt(st, c.col, c.row))
       .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || t.kind === "cannon" || isBuilding(t)));
@@ -273,7 +315,7 @@
   // Kanone/Außenposten: alle Gegner in Reichweite (schießt über Mauern hinweg)
   function shotTargets(board, st, p) {
     const w = SHOOT[p.kind];
-    if (!w || st.turn !== p.owner || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
+    if (!w || st.fx?.truce || st.turn !== p.owner || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
     const area = within(board, board.cell(p.col, p.row), w.range);
     return st.pieces.filter((t) => t.owner !== p.owner && area.has(`${t.col},${t.row}`));
   }
@@ -298,6 +340,35 @@
     const from = st.pieces.filter((p) => p.owner === who && UNITS[unit].from.includes(p.kind));
     if (!from.length) return { soldier: "Dafür brauchst du eine Kaserne.", cannon: "Dafür brauchst du ein Arsenal." }[unit] || "Dafür brauchst du eine Hütte oder ein Dorf.";
     if (!from.some((b) => works(st, b))) return `${needAge(Math.min(...from.map((b) => BUILDINGS[b.kind]?.age || 0)))} Bis dahin ruht ${LABEL[from[0].kind] === "Arsenal" ? "das Arsenal" : "die Kaserne"}.`;
+    return null;
+  }
+  // Mögliche Ziele einer Karte (Figuren oder Felder, beide mit col/row)
+  function cardTargets(board, st, who, kind, unitId) {
+    const foe = (p) => p.owner !== who;
+    switch (EFFECTS[kind]?.aim) {
+      case "own": return st.pieces.filter((p) => p.owner === who && isUnit(p) && (kind !== "eilmarsch" || canWalk(st, p)) && (kind !== "schild" || !p.shield));
+      case "ambush": return unitId ? st.pieces.filter((p) => foe(p) && p.kind === "soldier") : st.pieces.filter((p) => p.owner === who && isUnit(p));
+      case "enemyBuilding": return st.pieces.filter((p) => foe(p) && isBuilding(p));
+      case "enemyUnit": return st.pieces.filter((p) => foe(p) && (p.kind === "soldier" || p.kind === "cannon"));
+      case "cell": {
+        const out = [];
+        for (const p of st.pieces) if (p.owner === who) for (const c of placeAround(board, st, p)) if (!out.includes(c)) out.push(c);
+        return out;
+      }
+      default: return [];
+    }
+  }
+  // Kann die Karte gerade eingesetzt werden? (Grund oder null)
+  function playLock(board, st, who, card) {
+    const e = EFFECTS[card.kind];
+    if (!e) return "Unbekannte Karte.";
+    if (e.aim === "passive") return "Wirkt von selbst, sobald jemand die Pest gegen dich spielt.";
+    const age = BUILDINGS[CARD_FROM[card.type]].age;
+    if (ageOf(st, who) < age) return `Wirkt erst wieder mit ${NEED[age]}.`;
+    if (card.kind === "baenker" && !st.pieces.some((p) => p.owner === who && p.kind === "bank" && works(st, p))) return "Dafür brauchst du eine Bank.";
+    if (card.kind === "raeuber" && !st.order.some((x) => x !== who && st.cards[x]?.length)) return "Kein Gegner hat Karten.";
+    if (card.kind === "sabotage" && !st.order.some((x) => x !== who)) return "Kein Gegner im Spiel.";
+    if (["own", "ambush", "enemyBuilding", "enemyUnit", "cell"].includes(e.aim) && !cardTargets(board, st, who, card.kind).length) return "Gerade gibt es kein passendes Ziel.";
     return null;
   }
   // Kann dieses Gebäude gerade eine Karte verkaufen?
@@ -335,11 +406,27 @@
       if (p.kind === "villager" && !/-\d+$/.test(p.id)) p.id += "-0";
       if (isBuilding(p)) p.hp ??= maxHp(p);
     }
-    for (const e of st.order) for (const c of st.cards[e]) c.type ??= "markt";
+    st.fx ??= {};
+    for (const k of ["harvest", "ladder", "build", "sabotage"]) st.fx[k] ??= {};
+    st.fx.rush ??= [];
+    st.fx.truce ??= null;
+    // Alte Platzhalter-Karten bekommen eine feste Wirkung ihrer Sorte (aus der id, damit alle dasselbe sehen)
+    for (const e of st.order) for (const c of st.cards[e]) {
+      c.type ??= "markt";
+      if (!EFFECTS[c.kind]) {
+        const pool = Object.keys(EFFECTS).filter((k) => EFFECTS[k].tier === c.type);
+        c.kind = pool[[...String(c.id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % pool.length];
+      }
+    }
     return st;
   }
 
   function startTurn(st, who) {
+    if (st.fx) {
+      if (st.turn) delete st.fx.sabotage?.[st.turn]; // Sabotage gilt für genau einen Zug
+      if (st.fx.truce === who) st.fx.truce = null;   // Waffenruhe endet, wenn der Spieler wieder dran ist
+      st.fx.rush = [];
+    }
     st.turn = who;
     st.turnNo = (st.turnNo || 0) + 1;
     st.actions = ACTIONS;
@@ -358,6 +445,7 @@
       delete st.players[e];
       delete st.inv?.[e];
       delete st.cards?.[e];
+      if (st.fx?.truce === e) st.fx.truce = null;
     }
     for (const e of emails) {
       if (st.players[e]) continue;
@@ -401,6 +489,10 @@
     st.used.push(by.id);
     st.actions -= 1;
     const bn = st.names?.[by.owner] || by.owner, of = st.names?.[t.owner] || t.owner;
+    if (t.shield) {
+      delete t.shield;
+      return news(st, `Der Schutzschild von ${LABEL[t.kind]} (${of}) fängt den Treffer von ${LABEL[by.kind]} (${bn}) ab.`);
+    }
     if (!isBuilding(t)) {
       st.pieces = st.pieces.filter((x) => x.id !== t.id);
       news(st, `${LABEL[by.kind]} von ${bn} hat ${t.kind === "cannon" ? "eine" : "einen"} ${LABEL[t.kind]} von ${of} ${t.kind === "cannon" ? "zerstört" : "getötet"}.`);
@@ -408,12 +500,17 @@
     }
     t.hp = (t.hp ?? maxHp(t)) - dmg;
     if (t.hp > 0) return news(st, `${LABEL[by.kind]} von ${bn} trifft ${LABEL[t.kind]} von ${of} – Haltbarkeit noch ${t.hp}/${maxHp(t)}.`);
+    news(st, raze(st, t));
+  }
+  // Gebäude entfernen, Meldungstext zurück
+  function raze(st, t) {
+    const of = st.names?.[t.owner] || t.owner;
     const before = ageOf(st, t.owner);
     st.pieces = st.pieces.filter((x) => x.id !== t.id);
     const age = ageOf(st, t.owner);
-    news(st, `${LABEL[t.kind]} von ${of} wurde zerstört!` + (age < before
+    return `${LABEL[t.kind]} von ${of} wurde zerstört!` + (age < before
       ? ` ${of} ist zurück im ${AGES[age]} – was ein höheres Zeitalter braucht, ruht, bis wieder ${NEED[before]} steht.`
-      : ""));
+      : "");
   }
 
   // ---------- Richtungen (Sechseck, Spalten versetzt) ----------
@@ -444,18 +541,25 @@
   // Figur einen Schritt laufen lassen (Prüfung vorher). Fußsoldaten greifen danach ggf. an.
   function walkStep(board, st, p, col, row) {
     // Letzte Absicherung: nur ein Schritt auf ein direkt benachbartes, freies, begehbares Feld
-    if (!canWalk(st, p) || !has(freeAround(board, st, p), col, row)) return false;
+    // (Belagerungsleiter: auch über eine Mauer hinweg)
+    if (!canWalk(st, p) || !has(reachable(board, st, p), col, row)) return false;
     p.col = col;
     p.row = row;
     st.actions -= 1;
+    let attacked = false;
     if (p.kind === "soldier") {
       // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
       // mehrere -> der Spieler wählt, keiner -> fertig
       const t = targets(board, st, p);
-      if (t.length === 1 && st.actions > 0) hit(st, p, t[0]);
+      if (t.length === 1 && st.actions > 0) { hit(st, p, t[0]); attacked = true; }
       else if (t.length > 1 && st.actions > 0) st.moved.push(p.id);
       else st.used.push(p.id);
     } else st.used.push(p.id);
+    // Eilmarsch: einmal zusätzlich laufen
+    if (st.fx?.rush?.includes(p.id)) {
+      st.fx.rush = st.fx.rush.filter((x) => x !== p.id);
+      if (!attacked) { st.used = st.used.filter((x) => x !== p.id); st.moved = st.moved.filter((x) => x !== p.id); }
+    }
     return true;
   }
 
@@ -471,8 +575,9 @@
       if (!buyable(st, who, u) && canAfford(inv, def.cost) && spawnCells(board, st, who, u).length) return true;
     if (own.some((b) => CARDS[b.kind] && !cardLock(st, b) && canAfford(inv, CARDS[b.kind].cost))) return true;
     if (own.some((b) => b.kind === "wall" && !upgradeLock(st, b) && canAfford(inv, WALL2.cost))) return true;
-    for (const [k, def] of Object.entries(BUILDINGS))
-      if (!buildable(st, who, k) && canAfford(inv, def.cost) && own.some((p) => p.kind === "villager" && placeAround(board, st, p).length)) return true;
+    if ((st.cards[who] || []).some((c) => !playLock(board, st, who, c))) return true;
+    for (const k of Object.keys(BUILDINGS))
+      if (!buildable(st, who, k) && canAfford(inv, costOf(st, who, k)) && own.some((p) => p.kind === "villager" && placeAround(board, st, p).length)) return true;
     return false;
   }
 
@@ -486,6 +591,7 @@
   //   { a: "card",    id }                  am Marktplatz/Burg/Kirche id eine Karte kaufen (keine Aktion)
   //   { a: "upgrade", id }                  Mauer id auf Stufe 2 ausbauen (keine Aktion)
   //   { a: "shoot",   id, target }          Kanone/Außenposten id schießt auf target (1 Aktion)
+  //   { a: "play", card, target?, unit?, player?, col?, row? }  Karte einsetzen (keine Aktion)
   //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
     syncTiles(board, st);
@@ -519,7 +625,102 @@
       const c = CARDS[b.kind];
       if (!canAfford(inv, c.cost)) return `Dafür brauchst du ${costText(c.cost)}.`;
       spend(board, st, inv, c.cost);
-      st.cards[who].push({ id: `card-${st.nextId++}`, type: c.type });
+      st.cards[who].push({ id: `card-${st.nextId++}`, type: c.type, kind: drawCard(st, who, c.type) });
+      return null;
+    }
+
+    if (m.a === "play") {
+      const card = st.cards[who].find((c) => c.id === m.card);
+      if (!card) return "Diese Karte hast du nicht.";
+      const lock = playLock(board, st, who, card);
+      if (lock) return lock;
+      const e = EFFECTS[card.kind], nm = (x) => st.names?.[x] || x;
+      const pick = (list, id) => list.find((x) => x.id === id);
+      let msg = `${nm(who)} spielt ${e.name}`;
+      switch (card.kind) {
+        case "ernte": st.fx.harvest[who] = st.turnNo; msg += " – Einsammeln bringt diesen Zug doppelt"; break;
+        case "leiter": st.fx.ladder[who] = st.turnNo; msg += " – seine Einheiten steigen diesen Zug über Mauern"; break;
+        case "bauarbeiter": st.fx.build[who] = st.turnNo; msg += " – das nächste Gebäude ist gratis"; break;
+        case "waffenruhe": st.fx.truce = who; msg += " – bis zu seinem nächsten Zug wird nicht gekämpft"; break;
+        case "eilmarsch": case "schild": {
+          const u = pick(cardTargets(board, st, who, card.kind), m.target);
+          if (!u) return "Wähle eine eigene Einheit.";
+          if (card.kind === "schild") u.shield = true;
+          else st.fx.rush.push(u.id);
+          msg += ` auf ${u.kind === "cannon" ? "eine" : "einen"} ${LABEL[u.kind]}`;
+          break;
+        }
+        case "notmauer":
+          if (!has(cardTargets(board, st, who, "notmauer"), m.col, m.row)) return "Die Mauer muss auf ein freies Feld neben einer deiner Figuren.";
+          st.pieces.push({ id: `wall-${who}-${st.nextId++}`, kind: "wall", owner: who, col: m.col, row: m.row, hp: HP.wall });
+          break;
+        case "brand": {
+          const t = pick(cardTargets(board, st, who, "brand"), m.target);
+          if (!t) return "Wähle ein gegnerisches Gebäude.";
+          msg += `: ${raze(st, t)}`;
+          break;
+        }
+        case "raeuber": {
+          const v = m.player;
+          if (!v || v === who || !st.cards[v]?.length) return "Wähle einen Gegner mit Karten.";
+          const [c] = st.cards[v].splice(Math.floor(Math.random() * st.cards[v].length), 1);
+          st.cards[who].push(c);
+          msg += ` und nimmt ${nm(v)} eine Karte weg`;
+          break;
+        }
+        case "sabotage": {
+          const v = m.player;
+          if (!v || v === who || !st.players[v]) return "Wähle einen Gegner.";
+          st.fx.sabotage[v] = true;
+          msg += ` gegen ${nm(v)} – im nächsten Zug keine Rohstoffe`;
+          break;
+        }
+        case "hinterhalt": {
+          const u = pick(cardTargets(board, st, who, "hinterhalt"), m.unit);
+          const t = u && pick(cardTargets(board, st, who, "hinterhalt", u.id), m.target);
+          if (!u || !t) return "Wähle eine eigene Einheit und einen gegnerischen Fußsoldaten.";
+          if (t.shield) { delete t.shield; msg += `, aber der Schutzschild des Fußsoldaten von ${nm(t.owner)} hält`; break; }
+          st.pieces = st.pieces.filter((x) => x !== t);
+          u.col = t.col;
+          u.row = t.row;
+          msg += `: ein Fußsoldat von ${nm(t.owner)} stirbt`;
+          break;
+        }
+        case "verraeter": {
+          const t = pick(cardTargets(board, st, who, "verraeter"), m.target);
+          if (!t) return "Wähle einen gegnerischen Fußsoldaten oder eine Kanone.";
+          const was = t.owner;
+          t.owner = who;
+          if (!st.used.includes(t.id)) st.used.push(t.id); // ist erst im nächsten Zug dran
+          msg += `: ${t.kind === "cannon" ? "eine Kanone" : "ein Fußsoldat"} von ${nm(was)} läuft über`;
+          break;
+        }
+        case "pest": {
+          let dead = 0;
+          const saved = [];
+          for (const x of st.order) {
+            if (x === who) continue;
+            const units = st.pieces.filter((p) => p.owner === x && (p.kind === "soldier" || p.kind === "cannon"));
+            if (!units.length) continue;
+            const k = st.cards[x].findIndex((c) => c.kind === "impfung" || c.kind === "arzt");
+            if (k >= 0) { const [c] = st.cards[x].splice(k, 1); saved.push(`${nm(x)} (${EFFECTS[c.kind].name})`); continue; }
+            for (const u of units) {
+              if (u.shield) { delete u.shield; continue; }
+              st.pieces = st.pieces.filter((y) => y !== u);
+              dead++;
+            }
+          }
+          msg += `: ${dead} ${dead === 1 ? "Einheit stirbt" : "Einheiten sterben"}` + (saved.length ? ` – geschützt: ${saved.join(", ")}` : "");
+          break;
+        }
+        case "baenker":
+          for (const [r, n] of Object.entries(BANK_PAY)) inv[r] = (inv[r] || 0) + n;
+          msg += `: die Bank zahlt ${costText(BANK_PAY)} aus`;
+          break;
+        default: return "Diese Karte kann man nicht einsetzen.";
+      }
+      st.cards[who] = st.cards[who].filter((c) => c.id !== card.id);
+      news(st, /[.!]$/.test(msg) ? msg : msg + ".");
       return null;
     }
 
@@ -575,9 +776,11 @@
       if (p.kind !== "villager") return "Nur Dorfbewohner können bauen.";
       const why = buildable(st, who, m.kind);
       if (why) return why;
-      if (!canAfford(inv, b.cost)) return `Dafür brauchst du ${costText(b.cost)}.`;
+      const cost = costOf(st, who, m.kind);
+      if (!canAfford(inv, cost)) return `Dafür brauchst du ${costText(cost)}.`;
       if (!has(placeAround(board, st, p), m.col, m.row)) return "Bauen geht nur auf ein freies Feld direkt neben dem Dorfbewohner (nicht auf Wüste).";
-      spend(board, st, inv, b.cost);
+      if (fxOn(st, "build", who)) delete st.fx.build[who]; // Bauarbeiter verbraucht
+      else spend(board, st, inv, cost);
       const before = ageOf(st, who);
       st.pieces.push({ id: `${m.kind}-${who}-${st.nextId++}`, kind: m.kind, owner: who, col: m.col, row: m.row, hp: b.hp });
       const age = ageOf(st, who);
@@ -595,7 +798,7 @@
     } else if (m.a === "collect") {
       const c = board.cell(m.col, m.row);
       if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
-      inv[c.type] = (inv[c.type] || 0) + 1;
+      inv[c.type] = (inv[c.type] || 0) + (fxOn(st, "harvest", who) ? 2 : 1); // Gute Ernte: doppelt
       st.desert.push(`${c.col},${c.row}`); // abgeerntet -> Wüste
       st.used.push(p.id);
       st.actions -= 1;
@@ -612,7 +815,7 @@
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works },
+    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, EFFECTS },
     mount(root, ctx) {
       // Links das Spielfeld, rechts das Seitenpanel (Zug, Spieler, Rohstoffe, Bauen)
       root.classList.add("lg-wrap");
@@ -640,6 +843,8 @@
       let placing = null;   // { a: "buy"|"build", kind, from? } – Feld wird gerade gewählt
       let menuFor = null;   // id des Gebäudes, dessen Menü offen ist
       let group = [];       // Mehrfachauswahl (Strg+Klick): ids eigener Figuren
+      let cardSel = null;   // aufgeklappte Karte (id)
+      let playing = null;   // { card, kind, unit? } – Karte wartet auf ein Ziel auf dem Brett
       let seenNews = -1;  // -1: alte Meldungen beim Laden nicht zeigen
       let stuckTimer = null, stuckKey = null; // Host: Timer fürs automatische Zugende
       const deadlines = new Map(); // Zugnummer -> Zeitpunkt (lokale Uhr), wann der Zug endet
@@ -663,6 +868,16 @@
         return v ? placeAround(board, st, v) : [];
       }
 
+      const playCells = () => (playing && st ? cardTargets(board, st, me, playing.kind, playing.unit) : []);
+      const ENEMY_AIM = (k, unit) => k === "brand" || k === "verraeter" || (k === "hinterhalt" && !!unit);
+      const AIM_TEXT = {
+        eilmarsch: "Eilmarsch: klick die eigene Einheit an, die 2 Felder laufen soll",
+        schild: "Schutzschild: klick die eigene Einheit an, die geschützt werden soll",
+        notmauer: "Notmauer: wähle ein grünes Feld für die Mauer",
+        brand: "Brandstifter: klick das gegnerische Gebäude (rot) an",
+        verraeter: "Verräter: klick den gegnerischen Fußsoldaten oder die Kanone (rot) an",
+        hinterhalt: "Hinterhalt: erst die eigene Einheit (grün) wählen",
+      };
       const groupPieces = () => group.map((id) => st?.pieces.find((x) => x.id === id)).filter(Boolean);
 
       function clearPick() {
@@ -705,7 +920,8 @@
         // Auswahl nur halten, solange sie gilt
         const pp = pickedPiece();
         if (!mine || !pp || pp.owner !== me) picked = null;
-        if (!mine) placing = null;
+        if (!mine) placing = playing = null;
+        if (cardSel && !(st.cards?.[me] || []).some((c) => c.id === cardSel)) cardSel = playing = null;
         if (placing?.a === "build" && !picked) placing = null;
         group = mine ? group.filter((id) => { const x = st.pieces.find((y) => y.id === id); return x && x.owner === me && canWalk(st, x); }) : [];
 
@@ -721,6 +937,10 @@
               bar = `<g class="lg-hp"><rect x="${-w / 2}" y="${R * 0.58}" width="${w}" height="${R * 0.2}" rx="${R * 0.1}" fill="#1b1f27" stroke="#fff" stroke-width="${R * 0.04}"/>`
                 + `<rect x="${-w / 2 + R * 0.04}" y="${R * 0.62}" width="${(w - R * 0.08) * f}" height="${R * 0.12}" rx="${R * 0.06}" fill="${f > 0.5 ? "#22c55e" : f > 0.25 ? "#f59e0b" : "#ef4444"}"/></g>`;
             }
+          }
+          if (p.shield) {
+            extra += " · Schutzschild";
+            bar += `<circle class="lg-shield" r="${R * 0.82}" fill="none" stroke="#60a5fa" stroke-width="${R * 0.09}" stroke-dasharray="${R * 0.3} ${R * 0.15}"/>`;
           }
           const title = `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${extra}</title>`;
           const g = board.place(board.cell(p.col, p.row), title + ART[p.kind === "wall" && p.level === 2 ? "wall2" : p.kind](slotOf(p.owner)) + bar, p.id);
@@ -761,19 +981,46 @@
         // Einmal-Gebäude verschwinden, solange eins steht
         const btns = Object.entries(BUILDINGS)
           .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)))
-          .map(([k, b]) => button(`lg-build ${k}`, BUILD_LABEL[k], b.cost, ok(b.cost, bLock(k)), bLock(k), inv));
+          .map(([k]) => button(`lg-build ${k}`, BUILD_LABEL[k], costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv));
         const cards = st.cards?.[me] || [];
         // Karten nach Sorte; wirken nur, solange das Zeitalter des Gebäudes erreicht ist
         const myAge = ageOf(st, me);
         const cardOff = (c) => myAge < BUILDINGS[CARD_FROM[c.type] || "marketplace"].age;
+        const others = st.order.filter((e) => e !== me);
+        const cardRow = (c) => {
+          const e = EFFECTS[c.kind] || { name: CARDS[CARD_FROM[c.type]].name, text: "" };
+          const lock = st.players[me] ? playLock(board, st, me, c) : "";
+          const open = cardSel === c.id;
+          let body = "";
+          if (open) {
+            const act = !mine ? `<p class="lg-tip">Einsetzen kannst du, wenn du am Zug bist.</p>`
+              : lock ? `<p class="lg-tip">${icon("lock")} ${esc(lock)}</p>`
+              : e.aim === "player" ? `<div class="lg-card-pls">${others.map((o) => {
+                  const n = st.cards[o]?.length || 0, off = c.kind === "raeuber" && !n;
+                  return `<button class="lg-btn lg-play-pl" data-pl="${esc(o)}" style="--c:${slotOf(o).color}" ${off ? "disabled" : ""}>${esc(nameOf(o))}${c.kind === "raeuber" ? ` <small>(${n} Karten)</small>` : ""}</button>`;
+                }).join("")}</div>`
+              : `<button class="lg-btn lg-play${playing?.card === c.id ? " lg-on" : ""}">${playing?.card === c.id ? "Abbrechen" : "Einsetzen"}</button>`;
+            body = `<div class="lg-card-body"><p>${esc(e.text)}</p>${act}</div>`;
+          }
+          return `<div class="lg-card lg-card-${c.type}${cardOff(c) ? " lg-off" : ""}${open ? " lg-open" : ""}" data-card="${c.id}">`
+            + `<button class="lg-card-head" title="${esc(e.text)}">${icon("card")}<span>${esc(e.name)}</span><small>${{ markt: "Markt", burg: "Burg", kirche: "Kirche" }[c.type]}</small></button>${body}</div>`;
+        };
         const cardSec = `<div class="lg-sec"><div class="lg-sec-title"><span>Karten</span><span>${cards.length}</span></div>`
           + (cards.length
-            ? `<div class="lg-cards">${["markt", "burg", "kirche"].flatMap((t) => cards.filter((c) => c.type === t)).map((c) => {
-                const def = CARDS[CARD_FROM[c.type]];
-                return `<div class="lg-card lg-card-${c.type}${cardOff(c) ? " lg-off" : ""}" title="${def.name} – Wirkung kommt später${cardOff(c) ? ` · wirkt erst wieder mit ${NEED[BUILDINGS[CARD_FROM[c.type]].age]}` : ""}">${icon("card")}</div>`;
-              }).join("")}</div>`
+            ? `<div class="lg-cards">${["markt", "burg", "kirche"].flatMap((t) => cards.filter((c) => c.type === t)).map(cardRow).join("")}</div>`
               + (cards.some(cardOff) ? `<p class="lg-tip">Graue Karten wirken gerade nicht, dir fehlt das Zeitalter.</p>` : "")
             : `<p class="lg-tip">Karten kaufst du am Marktplatz, später an Burg und Kirche.</p>`) + `</div>`;
+        // Laufende Kartenwirkungen
+        const fx = st.fx || {};
+        const fxList = [
+          fx.truce && `Waffenruhe von ${esc(nameOf(fx.truce))}: kein Kampf`,
+          fx.sabotage?.[me] && "Sabotage: du kannst in deinem nächsten Zug nichts einsammeln",
+          fxOn(st, "harvest", me) && "Gute Ernte: Einsammeln bringt doppelt",
+          fxOn(st, "ladder", me) && "Belagerungsleiter: über Mauern steigen",
+          fxOn(st, "build", me) && "Bauarbeiter: nächstes Gebäude gratis",
+          mine && fx.rush?.length && "Eilmarsch: eine Einheit darf 2 Felder laufen",
+        ].filter(Boolean);
+        const fxSec = fxList.length ? `<div class="lg-sec lg-fx"><div class="lg-sec-title"><span>Aktive Karten</span></div>${fxList.map((t) => `<p>${icon("card")}${t}</p>`).join("")}</div>` : "";
         const endBtn = `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>${icon("skip")}Zug beenden</button>`;
         // Gruppe: Richtungsknöpfe
         const gp = groupPieces();
@@ -787,10 +1034,28 @@
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Rohstoffe</span></div><div class="lg-inv">${items}</div></div>`
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen</span></div><div class="lg-btns">${btns.join("")}</div>`
           + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`
-          + cardSec
+          + fxSec + cardSec
           + `<div class="lg-foot">${endBtn}</div>`;
         hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
+        hud.querySelectorAll(".lg-card").forEach((el) => {
+          const id = el.dataset.card, c = cards.find((x) => x.id === id);
+          el.querySelector(".lg-card-head").onclick = () => {
+            cardSel = cardSel === id ? null : id;
+            if (playing && playing.card !== cardSel) { playing = null; info.textContent = ""; }
+            render();
+          };
+          const play = el.querySelector(".lg-play");
+          if (play) play.onclick = () => {
+            if (playing?.card === id) { playing = null; info.textContent = ""; return render(); }
+            if (EFFECTS[c.kind].aim === "none") { cardSel = null; return send({ a: "play", card: id }); }
+            picked = null; placing = null; group = []; closeMenu();
+            playing = { card: id, kind: c.kind, unit: null };
+            info.textContent = AIM_TEXT[c.kind] || "";
+            render();
+          };
+          el.querySelectorAll(".lg-play-pl").forEach((b) => { b.onclick = () => { cardSel = null; send({ a: "play", card: id, player: b.dataset.pl }); }; });
+        });
         hud.querySelectorAll(".lg-dir").forEach((b) => { b.onclick = () => groupMove(+b.dataset.dir); });
         const ug = hud.querySelector(".lg-ungroup");
         if (ug) ug.onclick = () => { group = []; info.textContent = ""; render(); };
@@ -805,6 +1070,13 @@
         board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
         board.highlight(p && acts && !placing ? [...targets(board, st, p), ...shotTargets(board, st, p)].map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
         board.highlight(placeCells(), "lg-spawn");
+        if (playing) {
+          const pc = playCells();
+          board.highlight([], "lg-reach");
+          board.highlight([], "lg-collect");
+          board.highlight(ENEMY_AIM(playing.kind, playing.unit) ? pc : [], "lg-attack");
+          board.highlight(ENEMY_AIM(playing.kind, playing.unit) ? [] : pc, "lg-spawn");
+        }
         renderMenu();
       }
 
@@ -840,13 +1112,13 @@
       };
       const NOTE = {
         wall: "Hält Angreifer auf. Jeder Treffer kostet Haltbarkeit.",
-        marketplace: "Karten bringen später Boosts. Noch ohne Wirkung.",
-        castle: "Burgkarten bringen später eigene Effekte. Noch ohne Wirkung.",
-        church: "Kirchenkarten sind später die stärksten. Noch ohne Wirkung.",
+        marketplace: "Marktkarten: Gute Ernte, Eilmarsch, Schutzschild, Notmauer oder Bauarbeiter (zufällig).",
+        castle: "Burgkarten: Belagerungsleiter, Brandstifter, Räuber, Sabotage, Hinterhalt oder Waffenruhe (zufällig).",
+        church: "Kirchenkarten: Verräter, Pest, Impfung, Arzt oder Bänker (zufällig).",
         outpost: "Schießt einmal pro Zug auf Gegner bis 5 Felder weit, auch über Mauern.",
         arsenal: "Kanonen schießen 5 Felder weit und machen doppelten Schaden an Gebäuden.",
         factory: "Bringt dich ins Fabrikzeitalter: Arsenal, Kirche, Außenposten und Bank.",
-        bank: "Wirkung kommt später.",
+        bank: "Mit der Karte Bänker zahlt die Bank sofort Rohstoffe aus.",
         city: "Bringt dich ins Städtezeitalter: Burg, Fabrik und Mauer Stufe 2.",
       };
 
@@ -925,8 +1197,9 @@
       // Bau-Menü am Dorfbewohner: nur was im eigenen Zeitalter geht, danach Feld daneben wählen
       function renderBuildMenu(v, inv) {
         const free = placeAround(board, st, v).length;
-        const list = Object.entries(BUILDINGS).filter(([k]) => !buildable(st, me, k));
-        const rows = list.map(([k, def]) => {
+        const list = Object.keys(BUILDINGS).filter((k) => !buildable(st, me, k));
+        const rows = list.map((k) => {
+          const def = { cost: costOf(st, me, k) };
           const why = !canAfford(inv, def.cost) ? `Dafür brauchst du ${costText(def.cost)}.` : !free ? "Neben diesem Dorfbewohner ist kein Feld frei." : "";
           return `<button class="lg-btn lg-menu-buy" data-kind="${k}" ${why ? "disabled" : ""} title="${esc(why)}">`
             + `<svg viewBox="-20 -20 40 40">${ART[k](slotOf(me))}</svg><span>${LABEL[k]}${costIcons(def.cost, inv)}</span></button>`;
@@ -997,7 +1270,7 @@
         closeMenu();
         if (placing && placing.a === a && placing.kind === kind && placing.from === from) { placing = null; render(); return; }
         const inv = st.inv[me];
-        const cost = a === "buy" ? UNITS[kind].cost : BUILDINGS[kind].cost;
+        const cost = a === "buy" ? UNITS[kind].cost : costOf(st, me, kind);
         const lock = a === "buy" ? buyable(st, me, kind) : buildable(st, me, kind);
         if (lock) { info.textContent = lock; return; }
         if (!canAfford(inv, cost)) { info.textContent = `Dafür brauchst du ${costText(cost)}.`; return; }
@@ -1081,7 +1354,7 @@
       // keep: Figur bleibt ausgewählt (Fußsoldat, der danach noch angreifen kann)
       function send(move, keep = false) {
         if (!keep) picked = null;
-        placing = null;
+        placing = playing = null;
         info.textContent = "";
         if (ctx.isHost) {
           const err = applyMove(board, st, me, move);
@@ -1100,6 +1373,26 @@
         const p = pieceAt(st, c.col, c.row);
         const mine = myTurn();
         const sel = pickedPiece();
+
+        // Karte wartet auf ein Ziel
+        if (mine && playing) {
+          if (has(playCells(), c.col, c.row)) {
+            if (playing.kind === "hinterhalt" && !playing.unit) {
+              playing.unit = p.id;
+              info.textContent = "Hinterhalt: jetzt den gegnerischen Fußsoldaten (rot) wählen";
+              return render();
+            }
+            const mv = { a: "play", card: playing.card };
+            if (playing.kind === "notmauer") Object.assign(mv, { col: c.col, row: c.row });
+            else if (playing.kind === "hinterhalt") Object.assign(mv, { unit: playing.unit, target: p.id });
+            else mv.target = p.id;
+            cardSel = null;
+            return send(mv);
+          }
+          playing = null;
+          info.textContent = "Karte nicht eingesetzt.";
+          return render();
+        }
 
         // Strg/⌘/Shift + Klick: eigene Figuren zur Gruppe hinzufügen/entfernen
         if (mine && (e?.ctrlKey || e?.metaKey || e?.shiftKey) && p && p.owner === me && isUnit(p)) {

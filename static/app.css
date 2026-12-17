@@ -355,14 +355,26 @@ dialog input:focus { border-color: var(--accent); }
 .lg-menu-note .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
 
 /* Karten im Seitenpanel */
-.lg-cards { display: flex; flex-wrap: wrap; gap: 6px; }
-.lg-card { width: 34px; height: 46px; border-radius: 6px; display: grid; place-items: center; color: #f5c542;
-  background: linear-gradient(160deg, var(--panel2), var(--panel)); border: 1px solid var(--line); }
-.lg-card .ic { width: 20px; height: 20px; }
-.lg-card.lg-off { opacity: .4; filter: grayscale(1); }
-.lg-card-burg { color: #60a5fa; }
-.lg-card-kirche { color: #c084fc; }
-.lg-card.lg-card-burg { border-color: #60a5fa55; }
-.lg-card.lg-card-kirche { border-color: #c084fc55; }
+.lg-cards { display: flex; flex-direction: column; gap: 4px; }
+.lg-card { --k: #f5c542; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--k) 35%, transparent);
+  background: linear-gradient(160deg, var(--panel2), var(--panel)); }
+.lg-card-burg { --k: #60a5fa; }
+.lg-card-kirche { --k: #c084fc; }
+.lg-card-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; background: none;
+  color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.lg-card-head .ic { width: 18px; height: 18px; color: var(--k); flex: none; }
+.lg-card-head span { flex: 1; font-weight: 600; }
+.lg-card-head small { color: var(--muted); font-size: 11px; }
+.lg-card.lg-open { border-color: var(--k); }
+.lg-card.lg-off { opacity: .45; filter: grayscale(1); }
+.lg-card-body { padding: 0 8px 8px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+.lg-card-body p { margin: 0; line-height: 1.4; }
+.lg-card-body .lg-tip { margin: 0; display: flex; gap: 4px; align-items: center; }
+.lg-card-body .lg-tip .ic { width: 13px; height: 13px; flex: none; }
+.lg-card-pls { display: flex; flex-wrap: wrap; gap: 4px; }
+.lg-play-pl { border-left: 3px solid var(--c); }
+.lg-fx p { margin: 4px 0 0; font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.lg-fx .ic { width: 14px; height: 14px; color: #f5c542; flex: none; }
+.lg-menu-card.lg-card-burg, .lg-menu-card.lg-card-kirche { color: var(--k); }
 .lg-shoot-ic { color: #f87171; }
 .lg-menu-sub { font-size: 11px; color: var(--muted); font-weight: 400; }
