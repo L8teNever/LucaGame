@@ -140,6 +140,7 @@
   };
   // Figuren-Bilder: im Simon-Modus (falls vorhanden) die 3D-Grafik, sonst ART
   // (3D etwas größer und höher, damit die Figur mittig auf dem Feld steht)
+  ART.horse = ART.soldier; ART.stable = ART.barracks; // Pferd/Stall teilen sich die Bilder von Ritter/Kaserne
   const artOf = (board, kind) => {
     const a3 = board.mapId === "simon" && window.LucaArt3D?.pieces[kind];
     return a3 ? (s) => `<g class="lg-a3" transform="translate(0 -4) scale(1.1)">${a3(s)}</g>` : ART[kind];
@@ -164,9 +165,9 @@
     return art + `<g class="lg-wall-link" fill="none" stroke-linecap="butt">${seg(0, R * 0.62, s.color)}${seg(0, R * 0.42, s.light)}${seg(0, 1.1, s.color, ` stroke-dasharray="${R * 0.18} ${R * 0.1}"`)}</g>`;
   };
   const LABEL = {
-    hut: "Hütte", village: "Dorf", barracks: "Kaserne", marketplace: "Marktplatz", wall: "Mauer", city: "Stadt",
+    hut: "Hütte", village: "Dorf", barracks: "Kaserne", stable: "Stall", marketplace: "Marktplatz", wall: "Mauer", city: "Stadt",
     castle: "Burg", factory: "Fabrik", arsenal: "Arsenal", church: "Kirche", outpost: "Wachturm", bank: "Bank",
-    villager: "Dorfbewohner", soldier: "Ritter", cannon: "Kanone",
+    villager: "Dorfbewohner", soldier: "Ritter", horse: "Pferd", cannon: "Kanone",
   };
 
   // ---------- Regeln ----------
@@ -199,6 +200,7 @@
     wall: { cost: { stein: 2 }, age: 1, hp: 1 },
     city: { cost: { holz: 4, stein: 2, eisen: 2 }, age: 1, once: true, hp: 1 },
     // Städtezeitalter
+    stable: { cost: { holz: 2, stein: 1, weizen: 1, schafe: 1 }, age: 2, hp: 1 }, // nur klassisch
     castle: { cost: { stein: 3, eisen: 2, holz: 1 }, age: 2, once: true, hp: 1 },
     factory: { cost: { holz: 2, stein: 2, weizen: 2, kohle: 2, eisen: 2, schafe: 2 }, age: 2, once: true, hp: 1 },
     // Fabrikzeitalter
@@ -219,6 +221,7 @@
   const UNITS = {
     villager: { cost: { schafe: 1 }, from: ["hut", "village", "city"] },
     soldier: { cost: { schafe: 1, eisen: 1 }, from: ["barracks"] },
+    horse: { cost: { schafe: 1, weizen: 2 }, from: ["stable"] }, // nur klassisch, läuft 2 Felder
     cannon: { cost: { schafe: 1, eisen: 1, kohle: 1, weizen: 1 }, from: ["arsenal"] },
   };
   // Karten: je Gebäude eine eigene Sorte (Markt, Burg, Kirche). Beim Kauf wird eine Karte der Sorte zufällig gezogen.
@@ -306,6 +309,7 @@
     syncTiles(board, st);
   }
   const isUnit = (p) => p.kind in UNITS;
+  const isKnight = (p) => p.kind === "soldier" || p.kind === "horse"; // Ritter und Pferd kämpfen gleich
   const costOf = (st, who, k) => (fxOn(st, "build", who) ? {} : BUILDINGS[k].cost); // Bauarbeiter: gratis
   const isBuilding = (p) => p.kind in HP;
 
@@ -347,6 +351,12 @@
   function reachable(board, st, p) {
     if (!canWalk(st, p)) return [];
     const out = freeAround(board, st, p);
+    if (p.kind === "horse") { // Pferd: bis zu 2 Felder weit über freie Felder
+      for (const c of [...out]) {
+        for (const n of freeAround(board, st, { ...p, col: c.col, row: c.row })) if (!(n.col === p.col && n.row === p.row) && !has(out, n.col, n.row)) out.push(n);
+      }
+      return out;
+    }
     // Belagerungsleiter: über eine Mauer direkt daneben auf das Feld dahinter
     if (fxOn(st, "ladder", p.owner)) for (let d = 0; d < 6; d++) {
       const n = stepCell(board, p, d);
@@ -361,9 +371,9 @@
   // Sichtweite (in Sechseck-Schritten) je Figur/Gebäude
   const VISION = {
     hut: 6, village: 5, city: 6, castle: 6, outpost: 7,
-    barracks: 5, marketplace: 5, factory: 5, arsenal: 5, church: 5, bank: 5,
+    barracks: 5, stable: 5, marketplace: 5, factory: 5, arsenal: 5, church: 5, bank: 5,
     wall: 3,
-    villager: 5, soldier: 6, cannon: 6,
+    villager: 5, soldier: 6, horse: 6, cannon: 6,
   };
   // Exakter Schritt-Abstand auf dem versetzten Sechseck-Raster (even-q)
   function hexDist(c1, r1, c2, r2) {
@@ -517,10 +527,10 @@
     p.kind === "villager" && canWalk(st, p) && !st.fx?.sabotage?.[p.owner] ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile" && !isDesert(st, c)) : [];
   // Gegnerische Dorfbewohner und Gebäude direkt neben einem Fußsoldaten
   function targets(board, st, p) {
-    if (p.kind !== "soldier" || st.used.includes(p.id) || st.fx?.truce) return [];
+    if (!isKnight(p) || st.used.includes(p.id) || st.fx?.truce) return [];
     return board.neighbors(board.cell(p.col, p.row))
       .map((c) => pieceAt(st, c.col, c.row))
-      .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || t.kind === "soldier" || t.kind === "cannon" || isBuilding(t)));
+      .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || isKnight(t) || t.kind === "cannon" || isBuilding(t)));
   }
   // Alle Felder im Umkreis von n Schritten (ohne Rücksicht auf Hindernisse)
   function within(board, from, n) {
@@ -554,13 +564,14 @@
   function buildable(st, who, kind) {
     const b = BUILDINGS[kind];
     if (kind === "wall" && !isSimon(st)) return "Mauern gibt es im klassischen Spiel nicht.";
+    if (kind === "stable" && isSimon(st)) return "Ställe gibt es nur im klassischen Spiel.";
     if (ageOf(st, who) < b.age) return `Erst im ${AGES[b.age]}. ${needAge(b.age)}`;
     if (b.once && st.pieces.some((p) => p.owner === who && p.kind === kind)) return `Du hast schon ${kind === "marketplace" ? "einen" : kind === "city" ? "eine" : "ein"} ${LABEL[kind]}.`;
     return null;
   }
   function buyable(st, who, unit) {
     const from = st.pieces.filter((p) => p.owner === who && UNITS[unit].from.includes(p.kind));
-    if (!from.length) return { soldier: "Dafür brauchst du eine Kaserne.", cannon: "Dafür brauchst du ein Arsenal." }[unit] || "Dafür brauchst du eine Hütte oder ein Dorf.";
+    if (!from.length) return { soldier: "Dafür brauchst du eine Kaserne.", horse: "Dafür brauchst du einen Stall.", cannon: "Dafür brauchst du ein Arsenal." }[unit] || "Dafür brauchst du eine Hütte oder ein Dorf.";
     if (!from.some((b) => works(st, b))) return `${needAge(Math.min(...from.map((b) => BUILDINGS[b.kind]?.age || 0)))} Bis dahin ruht ${LABEL[from[0].kind] === "Arsenal" ? "das Arsenal" : "die Kaserne"}.`;
     return null;
   }
@@ -569,9 +580,9 @@
     const foe = (p) => p.owner !== who && isVisibleTo(board, st, who, p.col, p.row);
     switch (EFFECTS[kind]?.aim) {
       case "own": return st.pieces.filter((p) => p.owner === who && isUnit(p) && (kind !== "eilmarsch" || canWalk(st, p)) && (kind !== "schild" || !p.shield));
-      case "ambush": return unitId ? st.pieces.filter((p) => foe(p) && p.kind === "soldier") : st.pieces.filter((p) => p.owner === who && isUnit(p));
+      case "ambush": return unitId ? st.pieces.filter((p) => foe(p) && isKnight(p)) : st.pieces.filter((p) => p.owner === who && isUnit(p));
       case "enemyBuilding": return st.pieces.filter((p) => foe(p) && isBuilding(p));
-      case "enemyUnit": return st.pieces.filter((p) => foe(p) && (p.kind === "soldier" || p.kind === "cannon"));
+      case "enemyUnit": return st.pieces.filter((p) => foe(p) && (isKnight(p) || p.kind === "cannon"));
       case "cell": {
         const out = [];
         for (const p of st.pieces) if (p.owner === who) for (const c of placeAround(board, st, p)) if (!out.includes(c)) out.push(c);
@@ -737,7 +748,7 @@
     }
     if (!isBuilding(t)) {
       st.pieces = st.pieces.filter((x) => x.id !== t.id);
-      if (by.kind === "soldier" && t.kind === "soldier") { // Soldat gegen Soldat: beide sterben
+      if (isKnight(by) && isKnight(t)) { // Soldat gegen Soldat: beide sterben
         st.pieces = st.pieces.filter((x) => x.id !== by.id);
         if (st.orders) { delete st.orders[by.id]; delete st.orders[t.id]; }
         return news(st, `Zwei Soldaten (${bn} und ${of}) haben sich gegenseitig getötet.`);
@@ -795,7 +806,7 @@
     st.actions -= 1;
     let attacked = false;
     if (isSimon(st)) return true; // Simon: darf weiterlaufen, abbauen oder angreifen (Spieler wählt)
-    if (p.kind === "soldier") {
+    if (isKnight(p)) {
       // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
       // mehrere -> der Spieler wählt, keiner -> fertig
       const t = targets(board, st, p);
@@ -1091,7 +1102,7 @@
           const saved = [];
           for (const x of st.order) {
             if (x === who) continue;
-            const units = st.pieces.filter((p) => p.owner === x && (p.kind === "soldier" || p.kind === "cannon"));
+            const units = st.pieces.filter((p) => p.owner === x && (isKnight(p) || p.kind === "cannon"));
             if (!units.length) continue;
             const k = st.cards[x].findIndex((c) => c.kind === "impfung" || c.kind === "arzt");
             if (k >= 0) { const [c] = st.cards[x].splice(k, 1); saved.push(`${nm(x)} (${EFFECTS[c.kind].name})`); continue; }
@@ -1527,7 +1538,7 @@
         const ok = (cost, lock) => mine && !lock && canAfford(inv, cost);
         // Einmal-Gebäude verschwinden, solange eins steht
         const btns = Object.entries(BUILDINGS)
-          .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)) && (k !== "wall" || isSimon(st)))
+          .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)) && (k !== "wall" || isSimon(st)) && (k !== "stable" || !isSimon(st)))
           .map(([k]) => button(`lg-build ${k}`, BUILD_LABEL[k], costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv));
         const cards = st.cards?.[me] || [];
         // Karten nach Sorte; wirken nur, solange das Zeitalter des Gebäudes erreicht ist
@@ -1679,21 +1690,22 @@
 
       // ---------- Gebäude-Menü (Hütte/Dorf: Dorfbewohner, Kaserne: Fußsoldat) ----------
       const MENU = {
-        hut: ["villager"], village: ["villager"], city: ["villager"], barracks: ["soldier"], arsenal: ["cannon"],
+        hut: ["villager"], village: ["villager"], city: ["villager"], barracks: ["soldier"], stable: ["horse"], arsenal: ["cannon"],
         marketplace: ["card"], castle: ["card"], church: ["card"], wall: ["upgrade"], outpost: ["shoot"], factory: [], bank: [],
       };
-      const BUY_LABEL = { villager: "Dorfbewohner kaufen", soldier: "Fußsoldat ausbilden", cannon: "Kanone bauen" };
+      const BUY_LABEL = { villager: "Dorfbewohner kaufen", soldier: "Ritter ausbilden", horse: "Pferd kaufen", cannon: "Kanone bauen" };
       const BUILD_LABEL = {
-        village: "Dorf bauen", barracks: "Kaserne bauen", marketplace: "Marktplatz bauen", wall: "Mauer bauen", city: "Stadt bauen",
+        village: "Dorf bauen", barracks: "Kaserne bauen", stable: "Stall bauen", marketplace: "Marktplatz bauen", wall: "Mauer bauen", city: "Stadt bauen",
         castle: "Burg bauen", factory: "Fabrik bauen", arsenal: "Arsenal bauen", church: "Kirche bauen", outpost: "Außenposten bauen", bank: "Bank bauen",
       };
       const NOTE = {
         wall: "Hält Angreifer auf. Jeder Treffer kostet Haltbarkeit.",
-        marketplace: "Marktkarten: Gute Ernte, Eilmarsch, Schutzschild, Notmauer oder Bauarbeiter (zufällig).",
-        castle: "Burgkarten: Belagerungsleiter, Brandstifter, Räuber, Sabotage, Hinterhalt oder Waffenruhe (zufällig).",
-        church: "Kirchenkarten: Verräter, Pest, Impfung, Arzt oder Bänker (zufällig).",
-        outpost: "Schießt einmal pro Zug auf Gegner bis 5 Felder weit, auch über Mauern.",
-        arsenal: "Kanonen schießen 5 Felder weit und machen doppelten Schaden an Gebäuden.",
+        marketplace: "Marktkarten: Pest, Räuber, Sabotage oder Gute Ernte (zufällig, jede nur einmal).",
+        castle: "Burgkarten: Waffenruhe, Arzt, Eilmarsch oder Bänker (zufällig, jede nur einmal).",
+        church: "Kirchenkarten: Bauarbeiter, Hinterhalt, Schutzschild, Brandstifter, Verräter oder Impfung (zufällig, jede nur einmal).",
+        outpost: "Schießt einmal pro Zug auf Gegner in Reichweite (klassisch 2 Felder), auch über Mauern.",
+        stable: "Hier kaufst du Pferde. Sie laufen 2 Felder und kämpfen wie Ritter.",
+        arsenal: "Kanonen schießen (klassisch 2 Felder weit) und machen doppelten Schaden an Gebäuden.",
         factory: "Bringt dich ins Fabrikzeitalter: Arsenal, Kirche, Außenposten und Bank.",
         bank: "Mit der Karte Bänker zahlt die Bank sofort Rohstoffe aus.",
         city: "Bringt dich ins Städtezeitalter: Burg, Fabrik und Mauer Stufe 2.",
@@ -2168,7 +2180,7 @@
             // Automatik: Dorfbewohner + Rohstoff = ganze Gruppe abbauen
             const resCell = c.kind === "tile" && !isDesert(st, c) && (!st.fog || isVisibleTo(board, st, me, c.col, c.row) || st.fogData?.[me]?.tiles?.[c.key]);
             if (st.auto && sel.kind === "villager" && resCell) return giveOrder(sel, c);
-            if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, sel.kind === "soldier" || isSimon(st));
+            if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, isKnight(sel) || sel.kind === "soldier" || isSimon(st));
             if (range.get(c.key)?.dist > 1) return send({ a: "path", id: sel.id, steps: pathTo(range, c).map((x) => [x.col, x.row]) }, true);
             if (has(collectable(board, st, sel), c.col, c.row)) return send({ a: "collect", id: sel.id, col: c.col, row: c.row }, isSimon(st));
             // Automatik: zu weit für diesen Zug = Auftrag, dorthin zu laufen
@@ -2214,7 +2226,7 @@
             picked = p.id;
             const done = st.used.includes(p.id);
             info.textContent = st.actions <= 0 ? "Du hast keine Aktionen mehr – beende deinen Zug."
-              : p.kind === "soldier"
+              : isKnight(p)
                 ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
                   : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
                   : st.auto ? "Fußsoldat: blau = laufen, rot = angreifen, fernes Feld = Auftrag hinzulaufen"
