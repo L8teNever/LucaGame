@@ -32,11 +32,11 @@
 
   // ---------- Farben ----------
   const GROUND = {
-    gras: 0x5f8f37, sand: 0xd9c48a, weizen: 0xc9a43a, holz: 0x3f7a2c, schafe: 0x8cc152, lehm: 0xa65f37,
-    stein: 0x8a8c8d, eisen: 0x6b6560, kohle: 0x3a3532, wueste: 0xe3cc8e, mark: 0xb9b2a2, bett: 0x4f7f8c,
+    gras: 0x76b83c, sand: 0xe2cc8c, weizen: 0xd2b348, holz: 0x4d8e2d, schafe: 0x8ac944, lehm: 0xb0663c,
+    stein: 0x878d94, eisen: 0x626b74, kohle: 0x3b3633, wueste: 0xe3cc8e, mark: 0xb9b2a2, bett: 0x4c7c5c,
   };
   const HEIGHT = {
-    gras: 0.25, sand: 0.16, weizen: 0.27, holz: 0.3, schafe: 0.28, lehm: 0.29, stein: 0.42, eisen: 0.5,
+    gras: 0.25, sand: 0.16, weizen: 0.27, holz: 0.3, schafe: 0.28, lehm: 0.29, stein: 0.42, eisen: 0.46,
     kohle: 0.38, wueste: 0.22, mark: 0.32, bett: -0.32,
   };
   const HL = {
@@ -163,15 +163,21 @@
     resolveGfx();
 
     // Alles Three.js-spezifische entsteht erst nach dem Laden
-    let T = null, renderer = null, scene, camera, sun, hemi, water, seabed, terrain = [], props = new Map(), sparks = null;
-    let hlGroup, pieceGroup, hoverMesh, selMesh, goalMesh, pathSprite = null;
+    let T = null, renderer = null, scene, camera, sun, hemi, ambLight = null, water, seabed, riverMesh = null;
+    let HM = null, MS = 1;
+    let props = new Map(), sparks = null;
+    let hlGroup, pieceGroup, ironGroup, sheepGroup, particleGroup;
+    let hoverMesh, selMesh, goalMesh, pathSprite = null;
+    let riverCellVerts = null, waterSimpleMat = null;
+    const ironEntries = []; // { cell, obj }
+    const sheepEntries = []; // { cell, root, bodyPivot, headGroup, baseX, baseZ, rot0, phase }
+    let sheepKeySig = "";
     const uTime = { value: 0 }, uWave = { value: 1 };
     let needTerrain = true, needColors = true, needProps = true, needHl = new Set(), needPieces = true, needRender = true;
     let raf = 0, last = 0;
     const W = { w: 1, h: 1 };
 
-    // ---------- Geometrie-Helfer ----------
-    // Mehrere Teile zu einer Geometrie mit Vertex-Farben zusammenfügen (ein Draw-Call pro Modell)
+    // ---------- Geometrie- & Material-Helfer ----------
     function merge(parts) {
       let n = 0;
       const ps = parts.map(([g, col, mtx]) => {
@@ -201,24 +207,107 @@
       mt.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz));
       return mt;
     };
-    // Wind / Wippen per Shader: kostet keine CPU, auch bei tausenden Bäumen
-    function animMat(kind, extra = {}) {
-      const mat = new T.MeshLambertMaterial({ vertexColors: true, ...extra });
-      mat.onBeforeCompile = (sh) => {
+    function windify(srcMat, amp = 0.045, yStart = 0.08, customKey = "wind") {
+      const m2 = srcMat.clone();
+      m2.onBeforeCompile = (sh) => {
         sh.uniforms.uTime = uTime;
-        sh.vertexShader = "uniform float uTime;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        sh.uniforms.uWave = uWave;
+        sh.vertexShader = "uniform float uTime; uniform float uWave;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
           #ifdef USE_INSTANCING
             vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
           #else
             vec3 ip = vec3(0.0);
           #endif
           float ph = ip.x * 0.7 + ip.z * 0.53;
-          ${kind === "wind" ? "float w = max(position.y, 0.0); transformed.x += sin(uTime * 1.6 + ph) * 0.07 * w * w; transformed.z += cos(uTime * 1.3 + ph) * 0.04 * w * w;" : ""}
-          ${kind === "sheep" ? "transformed.y += abs(sin(uTime * 2.2 + ph * 3.0)) * 0.035; transformed.x += sin(uTime * 0.4 + ph) * 0.05;" : ""}
-          ${kind === "flicker" ? "transformed *= 0.85 + 0.25 * abs(sin(uTime * 9.0 + ph * 5.0) * sin(uTime * 3.1 + ph));" : ""}`);
+          float wy = max(position.y - ${yStart.toFixed(3)}, 0.0);
+          transformed.x += uWave * sin(uTime * 1.6 + ph) * ${amp.toFixed(4)} * wy;
+          transformed.z += uWave * cos(uTime * 1.3 + ph) * ${(amp * 0.6).toFixed(4)} * wy;`);
       };
-      mat.customProgramCacheKey = () => `lg3-${kind}`; // sonst teilen sich alle Varianten ein Shader-Programm
+      m2.customProgramCacheKey = () => `lg3-${customKey}`;
+      return m2;
+    }
+    function animMat(kind, extra = {}) {
+      const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.03, ...extra });
+      if (kind !== "none") {
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.uTime = uTime;
+          sh.uniforms.uWave = uWave;
+          sh.vertexShader = "uniform float uTime; uniform float uWave;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+            #else
+              vec3 ip = vec3(0.0);
+            #endif
+            float ph = ip.x * 0.7 + ip.z * 0.53;
+            ${kind === "wind" ? "float w = max(position.y, 0.0); transformed.x += uWave * sin(uTime * 1.6 + ph) * 0.06 * w * w; transformed.z += uWave * cos(uTime * 1.3 + ph) * 0.035 * w * w;" : ""}
+            ${kind === "flicker" ? "transformed *= 0.85 + 0.25 * abs(sin(uTime * 9.0 + ph * 5.0) * sin(uTime * 3.1 + ph));" : ""}`);
+        };
+        mat.customProgramCacheKey = () => `lg3-${kind}`;
+      }
       return mat;
+    }
+
+    // Spielerfarbe & Kriegsnebel auf LucaHexModels-Materialien anwenden (gecacht)
+    const tintCache = new Map();
+    let roleMatIds = null;
+    function getRoleMatIds() {
+      if (roleMatIds || !HM) return roleMatIds;
+      roleMatIds = new Map([
+        [HM.materials.hutRoofRed.uuid, "primary"],
+        [HM.materials.hutRoofRedDark.uuid, "primaryDark"],
+        [HM.materials.hutDoor.uuid, "primaryDoor"],
+        [HM.materials.villagerBaseSide.uuid, "baseSide"],
+        [HM.materials.villagerBaseTop.uuid, "primary"],
+        [HM.materials.villagerBaseRim.uuid, "baseRim"],
+        [HM.materials.villagerTunic.uuid, "primary"],
+      ]);
+      return roleMatIds;
+    }
+    function getTintedMat(srcMat, playerColor, dim, isFlagClone = false) {
+      const role = isFlagClone ? "primary" : (getRoleMatIds()?.get(srcMat.uuid) || "");
+      if (!dim && !role && !isFlagClone) return srcMat;
+      const key = `${role || srcMat.uuid}|${role ? (playerColor || "") : ""}|${dim}|${isFlagClone ? 1 : 0}`;
+      if (tintCache.has(key)) return tintCache.get(key);
+      const clone = srcMat.clone();
+      if (isFlagClone) clone.side = T.DoubleSide;
+      if (role && playerColor) {
+        const pCol = new T.Color(playerColor);
+        if (role === "primary") clone.color.copy(pCol);
+        else if (role === "primaryDark") clone.color.copy(pCol).multiplyScalar(0.72);
+        else if (role === "primaryDoor") clone.color.copy(pCol).multiplyScalar(0.82);
+        else if (role === "baseSide") clone.color.copy(pCol).multiplyScalar(0.66);
+        else if (role === "baseRim") clone.color.copy(pCol).lerp(new T.Color(0xffffff), 0.72);
+      }
+      if (dim) {
+        const c = clone.color;
+        const l = (c.r + c.g + c.b) / 3;
+        c.lerp(new T.Color(l, l, l), dim === 1 ? 0.52 : 0.48).multiplyScalar(dim === 1 ? 0.78 : 0.46);
+        if (clone.emissive && clone.emissiveIntensity > 0) clone.emissiveIntensity *= dim === 1 ? 0.4 : 0.15;
+      }
+      tintCache.set(key, clone);
+      return clone;
+    }
+    function tintGroup(grp, playerColor, dim) {
+      if (!HM) return;
+      const hmSet = new Set(Object.values(HM.materials));
+      grp.traverse((o) => {
+        if (!o.isMesh) return;
+        const origArr = o.userData.origMats || (o.userData.origMats = Array.isArray(o.material) ? [...o.material] : [o.material]);
+        const nextArr = origArr.map((orig) => {
+          // Rauch-Puffs behalten eigenes Material wegen individueller Opacity-Animation
+          if (orig.transparent && orig.opacity < 0.75 && orig.color?.getHex?.() === 0xf1f5f9) {
+            o.userData.ownedMat = orig;
+            return orig;
+          }
+          // Schatten-Kreise bei starkem Nebel leicht abschwächen (nicht cachen mit falscher Role)
+          if (orig.transparent && orig.depthWrite === false) return orig;
+          const isFlag = !hmSet.has(orig) && orig.side === T.DoubleSide && orig.color?.getHex?.() === 0xd63031;
+          const rep = getTintedMat(orig, playerColor, dim, isFlag);
+          if (isFlag && rep !== orig && !orig._disposed) { orig._disposed = true; orig.dispose(); }
+          return rep;
+        });
+        o.material = Array.isArray(o.material) ? nextArr : nextArr[0];
+      });
     }
 
     // ---------- Gelände ----------
@@ -253,11 +342,11 @@
         const ci = cellIdx.get(c.key);
         const g = groundOf(c), h = heightOf(c);
         const [x, z] = wpos(c.col, c.row);
-        const jit = 0.97 + hash01(c.col, c.row, 3) * 0.05;
+        const jit = 0.96 + hash01(c.col, c.row, 3) * 0.07;
         const top = new T.Color(GROUND[g]).multiplyScalar(jit);
-        const rim = top.clone().multiplyScalar(0.78);
-        const side = top.clone().multiplyScalar(0.5);
-        const earth = new T.Color(0x4a3524);
+        const rim = top.clone().multiplyScalar(0.82);
+        const side = top.clone().multiplyScalar(0.55);
+        const earth = new T.Color(0x4b3826);
         const nb = edgeNb.get(c.key);
         const same = nb.map((n) => n && groundOf(n) === g && Math.abs(heightOf(n) - h) < 0.06);
         const IN = 0.9, BEV = 0.07;
@@ -284,7 +373,6 @@
           }
         }
       }
-      // Dreiecke so drehen, dass sie nach oben/außen zeigen (Reihenfolge oben: im Uhrzeigersinn von oben gesehen)
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
       const base = new Float32Array(col);
@@ -315,36 +403,312 @@
       a.needsUpdate = true;
     }
 
-    // ---------- Deko (Instanzen) ----------
+    // ---------- Wasser (Flüsse, Seen & Meer mit Vorlagen-Shader) ----------
+    function buildWater(span) {
+      seabed = new T.Mesh(new T.PlaneGeometry(span, span), new T.MeshLambertMaterial({ color: 0x16425e }));
+      seabed.rotation.x = -Math.PI / 2; seabed.position.set(MID[0], -1.6, MID[1]);
+      scene.add(seabed);
+
+      waterSimpleMat = new T.MeshPhongMaterial({ color: 0x2f86c0, transparent: true, opacity: 0.80, shininess: 85, specular: 0x9fd8ff, flatShading: true });
+      const riverMat = HM ? HM.materials.riverWater : waterSimpleMat;
+      if (HM) {
+        riverMat.uniforms.uFogColor.value.setHex(0x9cc9e6);
+        riverMat.uniforms.uFogDensity.value = 0.011;
+      }
+
+      // 1. Meer rund um die Insel (auf Land & Flussbetten ausgeblendet per aDepth = -0.1)
+      const seaGeo = new T.PlaneGeometry(span, span, 110, 110);
+      seaGeo.rotateX(-Math.PI / 2);
+      const sPos = seaGeo.attributes.position;
+      const sDepth = new Float32Array(sPos.count);
+      const sVis = new Float32Array(sPos.count);
+      for (let i = 0; i < sPos.count; i++) {
+        const wx = sPos.getX(i) + MID[0];
+        const wz = sPos.getZ(i) + MID[1];
+        sPos.setX(i, wx);
+        sPos.setZ(i, wz);
+        const p = cellAt(wx * R, wz * R, m);
+        if (p) {
+          sDepth[i] = -0.12;
+        } else {
+          let nearLand = false, midLand = false;
+          for (let a = 0; a < 6; a++) {
+            const ang = (a / 6) * Math.PI * 2;
+            if (cellAt((wx + Math.cos(ang) * 1.15) * R, (wz + Math.sin(ang) * 1.15) * R, m)) { nearLand = true; break; }
+            if (cellAt((wx + Math.cos(ang) * 2.2) * R, (wz + Math.sin(ang) * 2.2) * R, m)) midLand = true;
+          }
+          sDepth[i] = nearLand ? 0.04 : (midLand ? 0.14 : 0.28);
+        }
+        sVis[i] = 1.0;
+      }
+      seaGeo.setAttribute("aDepth", new T.BufferAttribute(sDepth, 1));
+      seaGeo.setAttribute("aVis", new T.BufferAttribute(sVis, 1));
+      water = new T.Mesh(seaGeo, riverMat);
+      water.position.y = -0.05;
+      water.renderOrder = 2;
+      scene.add(water);
+
+      // 2. Flüsse & Seen direkt auf den wet-Feldern (mit Uferschaum am Übergang zu Land)
+      const rPos = [], rDepth = [], rVis = [], rCells = [];
+      const addV = (vx, vy, vz, d, ci) => { rPos.push(vx, vy, vz); rDepth.push(d); rVis.push(1.0); rCells.push(ci); };
+      for (const c of cells.values()) {
+        if (!wet.has(c.key)) continue;
+        const ci = cellIdx.get(c.key);
+        const [x, z] = wpos(c.col, c.row);
+        const nb = edgeNb.get(c.key);
+        const edgeWet = nb.map((n) => !n || wet.has(n.key));
+        const cornerDepth = CORN.map((_, j) => {
+          const w1 = edgeWet[j], w2 = edgeWet[(j + 5) % 6];
+          return (w1 && w2) ? 0.22 : (w1 || w2) ? 0.08 : 0.015;
+        });
+        const IN = 0.62, OUT = 1.02;
+        for (let i = 0; i < 6; i++) {
+          const j = (i + 1) % 6;
+          const [ax, az] = CORN[i], [bx, bz] = CORN[j];
+          const diA = edgeWet[i] || edgeWet[(i + 5) % 6] ? 0.24 : 0.12;
+          const diB = edgeWet[i] || edgeWet[j] ? 0.24 : 0.12;
+          const doA = cornerDepth[i], doB = cornerDepth[j];
+          addV(x, 0, z, 0.28, ci); addV(x + bx * IN, 0, z + bz * IN, diB, ci); addV(x + ax * IN, 0, z + az * IN, diA, ci);
+          addV(x + ax * IN, 0, z + az * IN, diA, ci); addV(x + bx * IN, 0, z + bz * IN, diB, ci); addV(x + bx * OUT, 0, z + bz * OUT, doB, ci);
+          addV(x + ax * IN, 0, z + az * IN, diA, ci); addV(x + bx * OUT, 0, z + bz * OUT, doB, ci); addV(x + ax * OUT, 0, z + az * OUT, doA, ci);
+        }
+      }
+      if (rPos.length) {
+        const rGeo = new T.BufferGeometry();
+        rGeo.setAttribute("position", new T.Float32BufferAttribute(rPos, 3));
+        rGeo.setAttribute("aDepth", new T.Float32BufferAttribute(rDepth, 1));
+        rGeo.setAttribute("aVis", new T.Float32BufferAttribute(rVis, 1));
+        rGeo.computeVertexNormals();
+        riverMesh = new T.Mesh(rGeo, riverMat);
+        riverMesh.position.y = -0.04;
+        riverMesh.renderOrder = 2;
+        scene.add(riverMesh);
+        riverCellVerts = Int32Array.from(rCells);
+      }
+    }
+    function updateWaterFog() {
+      if (!riverMesh || !riverCellVerts) return;
+      const a = riverMesh.geometry.attributes.aVis;
+      for (let i = 0; i < riverCellVerts.length; i++) {
+        const v = visOf(cellList[riverCellVerts[i]]);
+        a.array[i] = v === 0 ? 0.0 : (v === 1 ? 0.5 : 1.0);
+      }
+      a.needsUpdate = true;
+    }
+
+    // ---------- Deko (Original-Modelle aus LucaHexModels als Instanzen & Gruppen) ----------
     let terrainMat;
     const MODELS = {};
+    const TREE_PUFFS = [
+      { x: -0.14, y: 0.12, z: 0.08,  r: 0.25, k: "foliageDark" },
+      { x:  0.15, y: 0.12, z: 0.09,  r: 0.24, k: "foliageMid" },
+      { x:  0.00, y: 0.14, z: -0.14, r: 0.25, k: "foliageDark" },
+      { x:  0.00, y: 0.26, z: 0.00,  r: 0.31, k: "foliageMid" },
+      { x: -0.09, y: 0.44, z: 0.05,  r: 0.22, k: "foliageMid" },
+      { x:  0.08, y: 0.46, z: -0.04, r: 0.20, k: "foliageLight" },
+      { x:  0.00, y: 0.62, z: 0.00,  r: 0.16, k: "foliageLight" },
+    ];
+    function instMatFrom(base, windAmp = 0) {
+      const mat = windAmp > 0 ? windify(base, windAmp, 0.06, `inst-w${windAmp}`) : base.clone();
+      return mat;
+    }
     function buildModels() {
       const cone = (r, h, s = 7) => new T.ConeGeometry(r, h, s);
       const cyl = (a, b, h, s = 7) => new T.CylinderGeometry(a, b, h, s);
       const box = (w, h, d) => new T.BoxGeometry(w, h, d);
       const ball = (r, d = 0) => new T.IcosahedronGeometry(r, d);
-      const wind = animMat("wind"), still = animMat("none"), sheepM = animMat("sheep");
-      const glow = new T.MeshBasicMaterial({ vertexColors: true });
-      const fl = animMat("flicker");
-      glow.onBeforeCompile = fl.onBeforeCompile;
-      glow.customProgramCacheKey = () => "lg3-glow";
-      MODELS.tree = { mat: wind, geo: merge([[cyl(0.05, 0.07, 0.3), 0x6b4a2b, M4(0, 0.15)], [cone(0.32, 0.45), 0x2f6b22, M4(0, 0.45)], [cone(0.25, 0.38), 0x3c8a2c, M4(0, 0.68)], [cone(0.16, 0.3), 0x4ea336, M4(0, 0.88)]]) };
-      MODELS.bush = { mat: wind, geo: merge([[ball(0.16), 0x4f8f34, M4(0, 0.12, 0, 1, 0.8, 1)], [ball(0.11), 0x5ea23e, M4(0.1, 0.1, 0.05)]]) };
-      MODELS.stalk = { mat: wind, geo: merge([[box(0.025, 0.32, 0.025), 0xd9b44a, M4(0, 0.16)], [box(0.05, 0.09, 0.05), 0xf0cd5c, M4(0, 0.34)]]) };
-      MODELS.hay = { mat: still, geo: merge([[cyl(0.2, 0.22, 0.22, 9), 0xe0b955, M4(0, 0.11)], [cone(0.22, 0.2, 9), 0xd2a843, M4(0, 0.32)]]) };
-      MODELS.sheep = { mat: sheepM, geo: merge([[box(0.26, 0.17, 0.16), 0xf4f1ea, M4(0, 0.17)], [box(0.1, 0.1, 0.1), 0x2b2522, M4(0.16, 0.23)], [box(0.04, 0.1, 0.04), 0x2b2522, M4(0.08, 0.05, 0.05)], [box(0.04, 0.1, 0.04), 0x2b2522, M4(-0.08, 0.05, -0.05)], [box(0.04, 0.1, 0.04), 0x2b2522, M4(0.08, 0.05, -0.05)], [box(0.04, 0.1, 0.04), 0x2b2522, M4(-0.08, 0.05, 0.05)]]) };
-      MODELS.mountain = { mat: still, geo: merge([[cone(0.62, 0.95, 6), 0x7d746b, M4(0, 0.47)], [cone(0.27, 0.32, 6), 0xf4f7fa, M4(0, 0.8)], [cone(0.38, 0.55, 5), 0x6d655e, M4(0.35, 0.27, 0.2)], [box(0.18, 0.2, 0.06), 0x1a1512, M4(0.12, 0.1, 0.5)], [box(0.24, 0.04, 0.08), 0x6b4a2b, M4(0.12, 0.22, 0.52)]]) };
-      MODELS.lantern = { mat: glow, geo: merge([[ball(0.04, 1), 0xffc861, M4(0)]]) };
-      MODELS.peak = { mat: still, geo: merge([[cone(0.38, 0.6, 5), 0x9a9c9e, M4(0, 0.3)], [cone(0.22, 0.4, 5), 0x8a8c8f, M4(0.3, 0.2, -0.15)]]) };
-      MODELS.boulder = { mat: still, geo: merge([[ball(0.14), 0xa3a5a7, M4(0, 0.08, 0, 1, 0.7, 1)]]) };
+      const wind = animMat("wind"), still = animMat("none");
+      if (HM) {
+        const sg = HM.sharedGeos, sm = HM.materials;
+        MODELS.treeShadow = { mat: sm.treeShadow.clone(), geo: sg.shadowCircle, noShadow: true };
+        MODELS.treeTrunk = { mat: sm.treeTrunk.clone(), geo: sg.treeTrunk };
+        MODELS.foliageDark = { mat: instMatFrom(sm.foliageDark, 0.04), geo: sg.sphereHigh };
+        MODELS.foliageMid = { mat: instMatFrom(sm.foliageMid, 0.05), geo: sg.sphereHigh };
+        MODELS.foliageLight = { mat: instMatFrom(sm.foliageLight, 0.06), geo: sg.sphereHigh };
+        MODELS.wheatStem = { mat: instMatFrom(sm.wheatStem, 0.085), geo: sg.wheatStem, noShadow: true };
+        MODELS.wheatHead = { mat: instMatFrom(sm.wheatHead, 0.085), geo: sg.wheatHead, noShadow: true };
+        MODELS.hayShadow = { mat: sm.haystackShadow.clone(), geo: sg.shadowCircle, noShadow: true };
+        MODELS.hay = { mat: sm.haystack.clone(), geo: sg.haystack };
+        MODELS.hayBandLow = { mat: sm.hayBandLow.clone(), geo: sg.hayBandLow, noShadow: true };
+        MODELS.hayBandHigh = { mat: sm.hayBandHigh.clone(), geo: sg.hayBandHigh, noShadow: true };
+        MODELS.bush = { mat: instMatFrom(sm.hutBush, 0.03), geo: sg.hutBush };
+        MODELS.flowerYellow = { mat: sm.flowerYellow.clone(), geo: ball(0.036), noShadow: true };
+        MODELS.flowerWhite = { mat: sm.flowerWhite.clone(), geo: ball(0.034), noShadow: true };
+        MODELS.grassTuft = { mat: instMatFrom(sm.grassTuft, 0.04), geo: cone(0.06, 0.14, 5), noShadow: true };
+        MODELS.stonePeak0 = { mat: sm.ironPeak.clone(), geo: HM.createSnowMountainGeometry(0.95, 1.32, 6, 0.96, 17) };
+        MODELS.stonePeak1 = { mat: sm.ironPeak.clone(), geo: HM.createSnowMountainGeometry(0.92, 1.24, 6, 0.96, 53) };
+        MODELS.boulder = { mat: sm.ironBoulder.clone(), geo: sg.ironBoulder };
+        MODELS.riverPebble = { mat: sm.riverPebble.clone(), geo: sg.riverPebble, noShadow: true };
+        MODELS.riverReed = { mat: instMatFrom(sm.riverReedStem, 0.06), geo: sg.riverReedBlade, noShadow: true };
+        MODELS.riverCattail = { mat: instMatFrom(sm.riverCattail, 0.06), geo: sg.riverCattailHead, noShadow: true };
+        MODELS.lilyPad = { mat: sm.lilyPad.clone(), geo: sg.lilyPad, noShadow: true };
+        MODELS.lilyBlossom = { mat: sm.lilyFlower.clone(), geo: sg.lilyBlossom, noShadow: true };
+      } else {
+        MODELS.treeTrunk = { mat: still, geo: cyl(0.05, 0.07, 0.3) };
+        MODELS.bush = { mat: wind, geo: merge([[ball(0.16), 0x4f8f34, M4(0, 0.12, 0, 1, 0.8, 1)]]) };
+      }
       MODELS.coal = { mat: still, geo: merge([[ball(0.16), 0x1f1b19, M4(0, 0.09, 0, 1, 0.75, 1)], [ball(0.1), 0x2d2724, M4(0.15, 0.06, 0.06)]]) };
       MODELS.minecart = { mat: still, geo: merge([[box(0.2, 0.1, 0.13), 0x5a4030, M4(0, 0.09)], [box(0.16, 0.05, 0.1), 0x111111, M4(0, 0.16)]]) };
       MODELS.bricks = { mat: still, geo: merge([[box(0.3, 0.08, 0.18), 0xb3653c, M4(0, 0.04)], [box(0.26, 0.08, 0.16), 0xa15a34, M4(0, 0.12)], [box(0.2, 0.08, 0.14), 0xbd7146, M4(0, 0.2)]]) };
-      MODELS.pit = { mat: still, geo: merge([[cyl(0.28, 0.22, 0.03, 8), 0x7a4126, M4(0, 0.01)]]) };
+      MODELS.pit = { mat: still, geo: merge([[cyl(0.28, 0.22, 0.03, 8), 0x7a4126, M4(0, 0.01)]]), noShadow: true };
       MODELS.dry = { mat: wind, geo: merge([[cone(0.08, 0.18, 5), 0xa58a52, M4(0, 0.09)]]) };
-      MODELS.flower = { mat: wind, geo: merge([[box(0.02, 0.12, 0.02), 0x3d7a2a, M4(0, 0.06)], [ball(0.035), 0xf3e37a, M4(0, 0.13)]]) };
       for (const [k, md] of Object.entries(MODELS)) md.key = k;
     }
+
+    // Eisen-Gebirgsketten (zusammenhängende Eisenfelder bekommen je 1 animierte Hauptmine + freigeschnittene Schneegipfel)
+    function buildIronChains() {
+      if (!HM) return;
+      const ironCells = [...cells.values()].filter((c) => c.kind === "tile" && c.type === "eisen");
+      const seen = new Set();
+      const chains = [];
+      for (const start of ironCells) {
+        if (seen.has(start.key)) continue;
+        const comp = [];
+        const q = [start];
+        seen.add(start.key);
+        while (q.length) {
+          const cur = q.shift();
+          comp.push(cur);
+          for (const n of nbCells(cur)) {
+            if (n && !seen.has(n.key) && n.kind === "tile" && n.type === "eisen") {
+              seen.add(n.key);
+              q.push(n);
+            }
+          }
+        }
+        chains.push(comp);
+      }
+
+      chains.forEach((chain, chainIdx) => {
+        // Wähle eine Kachel mit freiem Land-Nachbarn Richtung vorn/Mitte für den Mineneingang
+        let best = null, bestScore = -1e9, bestDir = [0, 1];
+        for (const c of chain) {
+          const [cx, cz] = wpos(c.col, c.row);
+          for (const n of nbCells(c)) {
+            if (!n || wet.has(n.key) || (n.kind === "tile" && n.type === "eisen")) continue;
+            const [nx, nz] = wpos(n.col, n.row);
+            const dx = nx - cx, dz = nz - cz;
+            const len = Math.hypot(dx, dz) || 1;
+            const score = dz * 2 - Math.hypot(cx - MID[0], cz - MID[1]) * 0.15;
+            if (score > bestScore) {
+              bestScore = score;
+              best = c;
+              bestDir = [dx / len, dz / len];
+            }
+          }
+        }
+        if (!best) best = chain[0];
+        const [mx, mz] = wpos(best.col, best.row);
+        const mh = heightOf(best);
+        const [dirX, dirZ] = bestDir;
+        const mineOff = 0.14;
+        const mineWorldX = mx + dirX * mineOff;
+        const mineWorldZ = mz + dirZ * mineOff;
+
+        const mineWrap = new T.Group();
+        const mine = HM.createMainMineEntrance3D(best.col * 173 + best.row * 419, chainIdx);
+        mine.rotation.y = Math.atan2(dirX, dirZ);
+        mine.scale.setScalar(MS * 0.90);
+        mineWrap.add(mine);
+        mineWrap.position.set(mineWorldX, mh, mineWorldZ);
+        ironGroup.add(mineWrap);
+        ironEntries.push({ cell: best, obj: mineWrap });
+
+        const mineOriginHMX = mineWorldX / MS;
+        const mineOriginHMZ = mineWorldZ / MS;
+
+        for (const ec of chain) {
+          const [ex, ez] = wpos(ec.col, ec.row);
+          const eh = heightOf(ec);
+          const seed = ec.col * 313 + ec.row * 977 + 19;
+          const isMineCell = ec === best;
+          const px = isMineCell ? ex - dirX * 0.36 : ex + (hash01(ec.col, ec.row, 11) - 0.5) * 0.14;
+          const pz = isMineCell ? ez - dirZ * 0.36 : ez + (hash01(ec.col, ec.row, 12) - 0.5) * 0.14;
+          const rad = isMineCell ? 1.15 : 1.24 + hash01(ec.col, ec.row, 13) * 0.22;
+          const hgt = isMineCell ? 2.25 : 2.10 + hash01(ec.col, ec.row, 14) * 0.72;
+          const snow = 0.52 + hash01(ec.col, ec.row, 15) * 0.12;
+          const rotY = hash01(ec.col, ec.row, 16) * Math.PI * 2;
+          const geo = HM.createSnowMountainGeometry(rad, hgt, 7, snow, seed);
+          if (isMineCell) {
+            HM.carveMountainClearance(geo, new T.Vector3(px / MS, 0, pz / MS), rotY, mineOriginHMX, mineOriginHMZ, dirX, dirZ);
+          }
+          const peak = new T.Mesh(geo, HM.materials.ironPeak);
+          peak.position.set(px, eh - 0.04, pz);
+          peak.rotation.y = rotY;
+          peak.scale.setScalar(MS);
+          peak.castShadow = true;
+          peak.receiveShadow = true;
+          ironGroup.add(peak);
+          ironEntries.push({ cell: ec, obj: peak });
+
+          if (!isMineCell && hash01(ec.col, ec.row, 17) < 0.72) {
+            const ang = hash01(ec.col, ec.row, 18) * 6.28;
+            const subGeo = HM.createSnowMountainGeometry(0.76, 1.42, 6, 0.64, seed + 41);
+            const sub = new T.Mesh(subGeo, HM.materials.ironPeak);
+            sub.position.set(ex + Math.cos(ang) * 0.42, eh - 0.04, ez + Math.sin(ang) * 0.42);
+            sub.rotation.y = ang;
+            sub.scale.setScalar(MS);
+            sub.castShadow = true;
+            sub.receiveShadow = true;
+            ironGroup.add(sub);
+            ironEntries.push({ cell: ec, obj: sub });
+          }
+        }
+      });
+    }
+    function syncIronAndSheepFog() {
+      for (const e of ironEntries) {
+        const v = visOf(e.cell);
+        e.obj.visible = v > 0;
+        if (v > 0) tintGroup(e.obj, null, v === 1 ? 1 : 0);
+      }
+      for (const s of sheepEntries) {
+        const v = visOf(s.cell);
+        s.root.visible = v > 0;
+        if (v > 0) tintGroup(s.root, null, v === 1 ? 1 : 0);
+      }
+    }
+    function rebuildSheep() {
+      if (!HM) return;
+      const sig = `${gfx.deko}`;
+      if (sheepKeySig === sig) { syncIronAndSheepFog(); return; }
+      sheepKeySig = sig;
+      while (sheepGroup.children.length) sheepGroup.remove(sheepGroup.children[0]);
+      sheepEntries.length = 0;
+      const countPerCell = gfx.deko < 0.5 ? 1 : 2;
+      for (const c of cells.values()) {
+        if (c.kind !== "tile" || c.type !== "schafe") continue;
+        const [x, z] = wpos(c.col, c.row);
+        const h = heightOf(c);
+        for (let i = 0; i < countPerCell; i++) {
+          const ang = hash01(c.col, c.row, 20 + i) * 6.28;
+          const r = 0.22 + hash01(c.col, c.row, 30 + i) * 0.34;
+          const bx = x + Math.cos(ang) * r, bz = z + Math.sin(ang) * r;
+          const sh = HM.createSheep3D();
+          sh.root.position.set(bx, h, bz);
+          sh.root.scale.setScalar(MS * (0.92 + hash01(c.col, c.row, 40 + i) * 0.16));
+          const rot0 = hash01(c.col, c.row, 50 + i) * 6.28;
+          sh.root.rotation.y = rot0;
+          sheepGroup.add(sh.root);
+          sheepEntries.push({
+            cell: c, root: sh.root, bodyPivot: sh.bodyPivot, headGroup: sh.headGroup,
+            baseX: bx, baseZ: bz, rot0, phase: hash01(c.col, c.row, 60 + i) * 6.28,
+          });
+        }
+      }
+      syncIronAndSheepFog();
+    }
+    function updateSheepWalk(elapsed) {
+      for (let i = 0; i < sheepEntries.length; i++) {
+        const s = sheepEntries[i];
+        if (!s.root.visible) continue;
+        const t = elapsed * 1.15 + s.phase;
+        s.bodyPivot.position.y = 0.24 + Math.abs(Math.sin(t * 1.9)) * 0.018;
+        s.headGroup.rotation.z = -0.18 + Math.sin(t * 1.3) * 0.22;
+        s.root.rotation.y = s.rot0 + Math.sin(t * 0.45) * 0.25;
+      }
+    }
+
     // Was wächst auf welchem Boden (Position je Feld fest, damit nichts springt)
     function propsFor(c, g, d) {
       const out = [];
@@ -352,22 +716,46 @@
       const h = heightOf(c);
       const rnd = (k) => hash01(c.col, c.row, k);
       const spot = (k, rad = 0.6) => { const a = rnd(k) * Math.PI * 2, r = Math.sqrt(rnd(k + 50)) * rad; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; };
-      const add = (model, px, pz, s = 1, ry = rnd(99) * 6.28) => out.push([model, px, h, pz, s, ry]);
+      const add = (model, px, pz, s = 1, ry = rnd(99) * 6.28, py = h) => out.push([model, px, py, pz, s, ry]);
+      const addTree = (px, pz, s, ry) => {
+        const sc = s * MS;
+        const cosR = Math.cos(ry), sinR = Math.sin(ry);
+        out.push(["treeShadow", px + 0.06 * sc, h + 0.015, pz + 0.06 * sc, sc, ry]);
+        out.push(["treeTrunk", px, h + 0.29 * sc, pz, sc, ry]);
+        for (const p of TREE_PUFFS) {
+          out.push([p.k, px + (p.x * cosR + p.z * sinR) * sc, h + (0.50 + p.y) * sc, pz + (-p.x * sinR + p.z * cosR) * sc, p.r * sc, ry]);
+        }
+      };
       const n = (base) => Math.max(0, Math.round(base * d + (rnd(77) - 0.5)));
-      if (g === "holz") { for (let i = 0, k = n(4) || 1; i < k; i++) { const [a, b] = spot(i * 3); add("tree", a, b, 0.8 + rnd(i + 20) * 0.5); } }
-      else if (g === "weizen") {
-        const k = n(16);
-        for (let i = 0; i < k; i++) { const [a, b] = spot(i * 3 + 1, 0.72); add("stalk", a, b, 0.8 + rnd(i + 40) * 0.4); }
-        if (rnd(5) < 0.55) { const [a, b] = spot(200, 0.35); add("hay", a, b, 0.9); }
+      if (g === "holz") {
+        for (let i = 0, k = n(3.6) || 1; i < k; i++) {
+          const [a, b] = spot(i * 3, 0.56);
+          addTree(a, b, 0.85 + rnd(i + 20) * 0.42, rnd(i + 88) * 6.28);
+        }
+      } else if (g === "weizen") {
+        const k = n(18);
+        for (let i = 0; i < k; i++) {
+          const [a, b] = spot(i * 3 + 1, 0.72);
+          const sc = (0.85 + rnd(i + 40) * 0.35) * MS;
+          add("wheatStem", a, b, sc);
+          add("wheatHead", a, b, sc);
+        }
+        if (rnd(5) < 0.55) {
+          const [a, b] = spot(200, 0.32);
+          const hs = 0.88 * MS;
+          add("hayShadow", a + 0.04 * hs, b + 0.04 * hs, hs * 0.42, 0, h + 0.014);
+          add("hay", a, b, hs);
+          add("hayBandLow", a, b, hs, 0, h + 0.14 * hs);
+          add("hayBandHigh", a, b, hs, 0, h + 0.25 * hs);
+        }
       } else if (g === "schafe") {
-        for (let i = 0, k = Math.max(1, n(2.3)); i < k; i++) { const [a, b] = spot(i * 5 + 2, 0.55); add("sheep", a, b, 1); }
-        if (d > 0.6) { const [a, b] = spot(300); add("flower", a, b); }
+        for (let i = 0, k = n(3); i < k; i++) { const [a, b] = spot(300 + i * 7, 0.65); add(i % 2 === 0 ? "flowerYellow" : "flowerWhite", a, b, MS, 0, h + 0.04); }
+        if (d > 0.5) { const [a, b] = spot(350, 0.55); add("grassTuft", a, b, MS); }
       } else if (g === "eisen") {
-        add("mountain", x, z, 1, rnd(1) * 0.6 - 0.3);
-        out.push(["lantern", x + 0.24, h + 0.3, z + 0.52, 1, 0]);
+        for (let i = 0, k = n(2); i < k; i++) { const [a, b] = spot(i * 7 + 4, 0.62); add("boulder", a, b, (0.45 + rnd(i + 15) * 0.35) * MS, rnd(i) * 6.28); }
       } else if (g === "stein") {
-        add("peak", x, z, 0.9 + rnd(3) * 0.3);
-        for (let i = 0, k = n(3); i < k; i++) { const [a, b] = spot(i * 7 + 4, 0.65); add("boulder", a, b, 0.7 + rnd(i) * 0.6); }
+        add(rnd(2) < 0.5 ? "stonePeak0" : "stonePeak1", x, z, (0.72 + rnd(3) * 0.2) * MS, rnd(4) * 6.28, h - 0.03);
+        for (let i = 0, k = n(3); i < k; i++) { const [a, b] = spot(i * 7 + 4, 0.65); add("boulder", a, b, (0.55 + rnd(i) * 0.45) * MS); }
       } else if (g === "kohle") {
         for (let i = 0, k = Math.max(1, n(4)); i < k; i++) { const [a, b] = spot(i * 7 + 5, 0.55); add("coal", a, b, 0.8 + rnd(i) * 0.6); }
         if (d > 0.5) { const [a, b] = spot(400, 0.4); add("minecart", a, b); }
@@ -377,9 +765,26 @@
       } else if (g === "wueste") {
         for (let i = 0, k = n(2); i < k; i++) { const [a, b] = spot(i * 11 + 8); add("dry", a, b); }
       } else if (g === "gras") {
-        if (rnd(31) < 0.22 * d) { const [a, b] = spot(500); add("tree", a, b, 0.55 + rnd(32) * 0.3); }
-        if (rnd(33) < 0.35 * d) { const [a, b] = spot(600); add("bush", a, b, 0.8 + rnd(34) * 0.4); }
-        if (rnd(35) < 0.3 * d) { const [a, b] = spot(700); add("flower", a, b); }
+        if (rnd(31) < 0.18 * d) { const [a, b] = spot(500, 0.5); addTree(a, b, 0.58 + rnd(32) * 0.26, rnd(36) * 6.28); }
+        if (rnd(33) < 0.30 * d) { const [a, b] = spot(600, 0.55); add("bush", a, b, (0.85 + rnd(34) * 0.35) * MS); }
+        if (rnd(35) < 0.35 * d) { const [a, b] = spot(700, 0.62); add(rnd(37) < 0.5 ? "flowerYellow" : "flowerWhite", a, b, MS, 0, h + 0.04); }
+      } else if (g === "bett") {
+        const nb = edgeNb.get(c.key);
+        const hasDry = nb.some((q) => q && !wet.has(q.key));
+        if (hasDry && rnd(81) < 0.55 * d) {
+          const [a, b] = spot(82, 0.65);
+          add("riverPebble", a, b, (0.7 + rnd(83) * 0.5) * MS, rnd(84) * 6.28, -0.02);
+        }
+        if (hasDry && rnd(85) < 0.45 * d) {
+          const [a, b] = spot(86, 0.68);
+          add("riverReed", a, b, MS, rnd(87) * 6.28, -0.07);
+          if (rnd(88) < 0.6) add("riverCattail", a, b, MS, 0, -0.07);
+        }
+        if (!hasDry && rnd(89) < 0.22 * d) {
+          const [a, b] = spot(90, 0.45);
+          add("lilyPad", a, b, MS, rnd(91) * 6.28, -0.032);
+          if (rnd(92) < 0.5) add("lilyBlossom", a, b, MS, 0, -0.022);
+        }
       }
       return out;
     }
@@ -392,61 +797,40 @@
         const v = visOf(c);
         if (v === 0) continue;
         const g = groundOf(c);
-        // Unter Gebäuden keine Bäume (Schafe und Felder dürfen bleiben)
         const ck = `${c.key}|${g}|${gfx.deko}`;
         let ps = propCache.get(ck);
         if (!ps) { ps = propsFor(c, g, gfx.deko); propCache.set(ck, ps); }
-        if (occupied.has(c.key)) ps = ps.filter((p) => p[0] === "stalk" || p[0] === "pit").map((p) => [...p.slice(0, 4), p[4] * 0.6, p[5]]);
+        if (occupied.has(c.key)) ps = ps.filter((p) => p[0] === "wheatStem" || p[0] === "wheatHead" || p[0] === "pit").map((p) => [...p.slice(0, 4), p[4] * 0.65, p[5]]);
         for (const p of ps) lists[p[0]].push([...p, v]);
       }
       const mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), sc = new T.Vector3(), ps = new T.Vector3();
       const dim = new T.Color(0.45, 0.45, 0.5), full = new T.Color(1, 1, 1);
       for (const [k, list] of Object.entries(lists)) {
+        if (!MODELS[k]) continue;
         let im = props.get(k);
         if (!im || im.instanceMatrix.count < list.length) {
           if (im) { scene.remove(im); im.dispose?.(); }
           im = new T.InstancedMesh(MODELS[k].geo, MODELS[k].mat, Math.max(16, Math.ceil(list.length * 1.3)));
           im.frustumCulled = false;
-          im.setColorAt(0, full); // alle Deko-Meshes brauchen Instanz-Farben (geteilte Materialien)
-          im.castShadow = k !== "flower" && k !== "stalk" && k !== "pit" && k !== "lantern";
+          im.setColorAt(0, full);
+          im.castShadow = !MODELS[k].noShadow;
           im.receiveShadow = true;
           scene.add(im);
           props.set(k, im);
         }
         list.forEach(([, x, y, z, s, ry, v], i) => {
-          mt.compose(ps.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), sc.set(s, s, s));
+          if (k === "treeShadow" || k === "hayShadow") sc.set(s, 1, s * 0.88);
+          else sc.set(s, s, s);
+          mt.compose(ps.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), sc);
           im.setMatrixAt(i, mt);
-          im.setColorAt(i, v === 1 ? dim : full);
+          im.setColorAt(i, (k === "treeShadow" || k === "hayShadow") ? full : (v === 1 ? dim : full));
         });
         im.count = list.length;
         im.instanceMatrix.needsUpdate = true;
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
       }
-      // Glitzern auf Flüssen
-      if (sparks) { scene.remove(sparks); sparks.geometry.dispose(); sparks = null; }
-      if (gfx.anim && gfx.water) {
-        const pts = [];
-        for (const c of cells.values()) {
-          if (!wet.has(c.key) || visOf(c) !== 2 || hash01(c.col, c.row, 61) > 0.5 * gfx.deko) continue;
-          const [x, z] = wpos(c.col, c.row);
-          pts.push(x + (hash01(c.col, c.row, 62) - 0.5), -0.05, z + (hash01(c.col, c.row, 63) - 0.5), hash01(c.col, c.row, 64) * 6.28);
-        }
-        if (pts.length) {
-          const geo = new T.BufferGeometry();
-          const p3 = [], ph = [];
-          for (let i = 0; i < pts.length; i += 4) { p3.push(pts[i], pts[i + 1], pts[i + 2]); ph.push(pts[i + 3]); }
-          geo.setAttribute("position", new T.Float32BufferAttribute(p3, 3));
-          geo.setAttribute("phase", new T.Float32BufferAttribute(ph, 1));
-          const mat = new T.ShaderMaterial({
-            transparent: true, depthWrite: false, uniforms: { uTime },
-            vertexShader: "attribute float phase; uniform float uTime; varying float vA; void main(){ vec3 p = position; float t = fract(uTime*0.25 + phase); p.x += sin(t*6.28+phase)*0.35; p.y += t*0.25; vA = sin(t*3.14); vec4 mv = modelViewMatrix*vec4(p,1.0); gl_PointSize = 60.0/-mv.z; gl_Position = projectionMatrix*mv; }",
-            fragmentShader: "varying float vA; void main(){ vec2 d = gl_PointCoord-0.5; float a = smoothstep(0.5,0.0,length(d))*vA*0.8; gl_FragColor = vec4(0.85,0.95,1.0,a); }",
-          });
-          sparks = new T.Points(geo, mat);
-          sparks.frustumCulled = false;
-          scene.add(sparks);
-        }
-      }
+      rebuildSheep();
+      syncIronAndSheepFog();
     }
 
     // ---------- Figuren ----------
@@ -455,9 +839,8 @@
       const k = `${hex}|${dim}|${extra || ""}`;
       if (!matCache.has(k)) {
         const c = new T.Color(hex);
-        if (dim) { const l = (c.r + c.g + c.b) / 3; c.lerp(new T.Color(l, l, l), dim === 1 ? 0.6 : 0.5).multiplyScalar(dim === 1 ? 0.85 : 0.5); }
-        const mm = extra === "glow" ? new T.MeshBasicMaterial({ color: c }) : new T.MeshLambertMaterial({ color: c });
-        if (dim === 1) { mm.transparent = true; mm.opacity = 0.75; }
+        if (dim) { const l = (c.r + c.g + c.b) / 3; c.lerp(new T.Color(l, l, l), dim === 1 ? 0.52 : 0.48).multiplyScalar(dim === 1 ? 0.78 : 0.46); }
+        const mm = extra === "glow" ? new T.MeshBasicMaterial({ color: c }) : new T.MeshStandardMaterial({ color: c, roughness: 0.72, metalness: 0.06 });
         matCache.set(k, mm);
       }
       return matCache.get(k);
@@ -473,6 +856,29 @@
       G.half = new T.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
       G.torus = new T.TorusGeometry(1, 0.22, 6, 14);
     }
+    const EDGE_DIRS = [
+      [SQ3 * 0.5, 0.5],
+      [0, 1],
+      [-SQ3 * 0.5, 0.5],
+      [-SQ3 * 0.5, -0.5],
+      [0, -1],
+      [SQ3 * 0.5, -0.5],
+    ];
+    function edgeIndexFor(c, n) {
+      const [x0, z0] = wpos(c.col, c.row), [x1, z1] = wpos(n.col, n.row);
+      const dx = x1 - x0, dz = z1 - z0;
+      let best = 0, bestDot = -1e9;
+      for (let i = 0; i < 6; i++) {
+        const d = dx * EDGE_DIRS[i][0] + dz * EDGE_DIRS[i][1];
+        if (d > bestDot) { bestDot = d; best = i; }
+      }
+      return best;
+    }
+    function wallDamageOf(info) {
+      if (!info || !info.max || info.hp >= info.max) return 0;
+      const f = info.hp / info.max;
+      return f > 0.68 ? 1 : (f > 0.34 ? 2 : 3);
+    }
     function buildPiece(info, flags) {
       const grp = new T.Group();
       const dim = flags.shrouded ? 2 : flags.used || flags.idle ? 1 : 0;
@@ -484,7 +890,19 @@
         grp.add(me);
         return me;
       };
-      const base = () => add("cyl", P, 0, 0.03, 0, 0.42, 0.06, 0.42);
+      const base = () => {
+        if (HM) {
+          const b = new T.Group();
+          const s1 = new T.Mesh(HM.sharedGeos.villagerBaseSide, HM.materials.villagerBaseSide); s1.position.y = 0.06; s1.castShadow = true; s1.receiveShadow = true; b.add(s1);
+          const s2 = new T.Mesh(HM.sharedGeos.villagerBaseRim, HM.materials.villagerBaseRim); s2.position.y = 0.115; s2.castShadow = true; b.add(s2);
+          const s3 = new T.Mesh(HM.sharedGeos.villagerBaseTop, HM.materials.villagerBaseTop); s3.position.y = 0.118; s3.receiveShadow = true; b.add(s3);
+          b.scale.setScalar(MS * 0.72);
+          tintGroup(b, P, dim);
+          grp.add(b);
+          return;
+        }
+        add("cyl", P, 0, 0.03, 0, 0.42, 0.06, 0.42);
+      };
       const house = (x, z, w, h, d, roof, ry = 0) => {
         add("box", 0xe8dcc2, x, h / 2, z, w, h, d, ry);
         add("cone4", roof, x, h + 0.14, z, w * 0.78, 0.3, d * 0.78, ry + Math.PI / 4);
@@ -498,7 +916,12 @@
         if (top) add("cone8", top, x, h + 0.2, z, r * 1.05, 0.32, r * 1.05);
       };
       const k = info.kind;
-      if (k === "villager") {
+      if (k === "villager" && HM) {
+        const vil = HM.createVillager3D(flags.cell.key);
+        vil.root.scale.setScalar(MS * 0.82);
+        tintGroup(vil.root, P, dim);
+        grp.add(vil.root);
+      } else if (k === "villager") {
         base();
         add("cyl", P, 0, 0.24, 0, 0.11, 0.3, 0.11);
         add("ball", 0xf1c9a5, 0, 0.47, 0, 0.09, 0.09, 0.09);
@@ -506,19 +929,26 @@
         add("cone8", 0xd9b04a, 0, 0.61, 0, 0.1, 0.12, 0.1);
       } else if (k === "soldier") {
         base();
-        add("cyl", P, 0, 0.25, 0, 0.12, 0.32, 0.12);
-        add("ball", 0xf1c9a5, 0, 0.49, 0, 0.09, 0.09, 0.09);
-        add("half", 0x8d939c, 0, 0.52, 0, 0.1, 0.09, 0.1);
-        add("cyl", 0x5b4636, 0.16, 0.38, 0, 0.012, 0.7, 0.012);
-        add("cone4", 0xc9ced6, 0.16, 0.77, 0, 0.03, 0.09, 0.03);
-        add("box", P, -0.13, 0.26, 0.04, 0.03, 0.22, 0.17);
+        add("cyl", P, 0, 0.28, 0, 0.12, 0.32, 0.12);
+        add("ball", 0xf1c9a5, 0, 0.52, 0, 0.095, 0.095, 0.095);
+        add("half", 0x8d939c, 0, 0.55, 0, 0.105, 0.095, 0.105);
+        add("cyl", 0x5b4636, 0.17, 0.42, 0, 0.013, 0.72, 0.013);
+        add("cone4", 0xc9ced6, 0.17, 0.82, 0, 0.032, 0.095, 0.032);
+        add("box", P, -0.14, 0.30, 0.04, 0.03, 0.23, 0.18);
       } else if (k === "cannon") {
         base();
-        add("box", 0x5b4636, 0, 0.12, 0, 0.32, 0.08, 0.18);
-        add("cyl", 0x2b2d31, 0.05, 0.2, 0, 0.065, 0.42, 0.065, 0, 0, Math.PI / 2 - 0.25);
-        add("torus", 0x3d2b1f, 0, 0.11, 0.12, 0.09, 0.09, 0.09);
-        add("torus", 0x3d2b1f, 0, 0.11, -0.12, 0.09, 0.09, 0.09);
-        add("box", P, -0.12, 0.2, 0, 0.06, 0.06, 0.2);
+        add("box", 0x5b4636, 0, 0.15, 0, 0.32, 0.08, 0.18);
+        add("cyl", 0x2b2d31, 0.05, 0.23, 0, 0.065, 0.42, 0.065, 0, 0, Math.PI / 2 - 0.25);
+        add("torus", 0x3d2b1f, 0, 0.14, 0.12, 0.09, 0.09, 0.09);
+        add("torus", 0x3d2b1f, 0, 0.14, -0.12, 0.09, 0.09, 0.09);
+        add("box", P, -0.12, 0.23, 0, 0.06, 0.06, 0.2);
+      } else if (k === "hut" && HM) {
+        const hut = HM.createRedHut3D(flags.cell.col, flags.cell.row);
+        if (hut.children[0]) hut.children[0].visible = false;
+        hut.position.set(0, -(HM.HUT_BASE_Y - 0.02) * MS, 0);
+        hut.scale.setScalar(MS);
+        tintGroup(hut, P, dim);
+        grp.add(hut);
       } else if (k === "hut") {
         plinth(); house(0, 0, 0.5, 0.32, 0.45, P); flag(0.28, 0.05, -0.2);
       } else if (k === "village") {
@@ -537,6 +967,27 @@
           for (const [dx, dz] of [[-0.18, -0.13], [0.18, -0.13], [-0.18, 0.13], [0.18, 0.13]]) add("cyl", 0x5b4636, x + dx, 0.18, z + dz, 0.012, 0.36, 0.012);
         }
         add("box", 0xc8963e, 0.25, 0.06, -0.3, 0.12, 0.12, 0.12); add("box", 0xa97a2f, 0.36, 0.06, -0.26, 0.1, 0.1, 0.1);
+      } else if (k === "wall" && HM) {
+        const wallRoot = new T.Group();
+        const dmg = wallDamageOf(info);
+        const seed = flags.cell.col * 211 + flags.cell.row * 491;
+        const wallMap = new Map();
+        for (const q of pieceData.values()) if (!q.gone && q.info.kind === "wall") wallMap.set(q.cell.key, q.info);
+        const edgeList = [];
+        for (const n of info.links || []) {
+          const nc = cell(n.col, n.row);
+          if (nc) edgeList.push({ ei: edgeIndexFor(flags.cell, nc), nc });
+        }
+        const connectedEdges = [...new Set(edgeList.map((e) => e.ei))].sort((a, b) => a - b);
+        HM.buildWallTowerOrHub3D(wallRoot, connectedEdges, dmg, seed);
+        for (const { ei, nc } of edgeList) {
+          const nWall = wallMap.get(nc.key);
+          const nDmg = nWall ? wallDamageOf(nWall) : 0;
+          HM.buildWallArm3D(wallRoot, ei, HM.WALL_HALF_EDGE, dmg, nDmg, seed + ei * 31);
+        }
+        tintGroup(wallRoot, P, dim);
+        wallRoot.scale.set(MS, MS * (info.level === 2 ? 1.16 : 1.0), MS);
+        grp.add(wallRoot);
       } else if (k === "wall") {
         const lv2 = info.level === 2, h = lv2 ? 0.55 : 0.4, w = lv2 ? 0.28 : 0.22;
         const stone = lv2 ? 0x9a978f : 0xb3aea2;
@@ -599,9 +1050,15 @@
       return sp;
     }
     function disposeGroup(g) {
-      g.traverse((o) => { if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); } else if (o.userData.shield) o.material.dispose(); });
+      g.traverse((o) => {
+        if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); }
+        else if (o.userData.shield) o.material.dispose();
+        else if (o.userData.ownedMat) o.userData.ownedMat.dispose();
+      });
     }
     function syncPieces() {
+      const wallByCell = new Map();
+      for (const q of pieceData.values()) if (!q.gone && q.info.kind === "wall") wallByCell.set(q.cell.key, q.info);
       for (const [id, p] of pieceData) {
         if (p.gone) {
           if (p.obj) { pieceGroup.remove(p.obj); disposeGroup(p.obj); }
@@ -610,13 +1067,17 @@
           continue;
         }
         const flags = { cell: p.cell, used: p.el.classList.contains("lg-used"), idle: p.el.classList.contains("lg-idle"), shrouded: !!p.shrouded };
-        const sig = JSON.stringify([p.cell.key, p.info, flags.used, flags.idle, flags.shrouded, groundOf(p.cell)]);
+        const linkHps = p.info.kind === "wall" ? (p.info.links || []).map((n) => {
+          const nw = wallByCell.get(keyOf(n.col, n.row));
+          return nw ? wallDamageOf(nw) : -1;
+        }) : null;
+        const sig = JSON.stringify([p.cell.key, p.info, flags.used, flags.idle, flags.shrouded, groundOf(p.cell), linkHps]);
         if (p.obj && p.sig === sig) continue;
         if (p.obj) { pieceGroup.remove(p.obj); disposeGroup(p.obj); }
         p.obj = buildPiece(p.info, flags);
         const [x, z] = wpos(p.cell.col, p.cell.row);
         p.obj.position.set(x, heightOf(p.cell), z);
-        p.obj.rotation.y = p.info.kind === "wall" ? 0 : -0.5 + hash01(p.cell.col, p.cell.row, 11) * 0.4;
+        p.obj.rotation.y = (p.info.kind === "wall" || p.info.kind === "hut") ? 0 : -0.5 + hash01(p.cell.col, p.cell.row, 11) * 0.4;
         p.obj.userData.unit = ["villager", "soldier", "cannon"].includes(p.info.kind);
         p.obj.userData.ph = hash01(p.cell.col, p.cell.row, 12) * 6.28;
         p.sig = sig;
@@ -737,7 +1198,21 @@
       scene.fog.near = 30 * gfx.sicht; scene.fog.far = 95 * gfx.sicht;
       camera.far = 140 * gfx.sicht; camera.updateProjectionMatrix();
       uWave.value = gfx.water ? 1 : 0;
-      if (!first) { matCache.forEach((mm) => (mm.needsUpdate = true)); terrainMat.needsUpdate = true; Object.values(MODELS).forEach((md) => (md.mat.needsUpdate = true)); }
+      if (HM) {
+        const wMat = gfx.water ? HM.materials.riverWater : waterSimpleMat;
+        if (water && water.material !== wMat) water.material = wMat;
+        if (riverMesh && riverMesh.material !== wMat) riverMesh.material = wMat;
+        if (HM.materials.riverWater?.uniforms?.uFogDensity) {
+          HM.materials.riverWater.uniforms.uFogDensity.value = 0.011 / Math.max(0.5, gfx.sicht);
+        }
+      }
+      if (!first) {
+        matCache.forEach((mm) => (mm.needsUpdate = true));
+        tintCache.forEach((mm) => (mm.needsUpdate = true));
+        if (HM) Object.values(HM.materials).forEach((mm) => (mm.needsUpdate = true));
+        terrainMat.needsUpdate = true;
+        Object.values(MODELS).forEach((md) => (md.mat.needsUpdate = true));
+      }
       needProps = true;
       resize();
       clampCam();
@@ -745,6 +1220,8 @@
     }
     function initScene(THREE) {
       T = THREE;
+      HM = window.LucaHexModels ? window.LucaHexModels(THREE) : null;
+      MS = HM ? 1 / HM.HEX_RADIUS : 1;
       try {
         renderer = new T.WebGLRenderer({ antialias: gfx.pr >= 1, powerPreference: "high-performance" });
       } catch (err) {
@@ -758,34 +1235,24 @@
       scene.background = new T.Color(0x9cc9e6);
       scene.fog = new T.Fog(0x9cc9e6, 30, 95);
       camera = new T.PerspectiveCamera(40, 1, 0.1, 140);
-      hemi = new T.HemisphereLight(0xdfefff, 0x4a5a32, 0.55);
+      hemi = new T.HemisphereLight(0xeef6ff, 0x4c6832, 0.85);
       scene.add(hemi);
-      sun = new T.DirectionalLight(0xfff1d6, 0.7);
+      ambLight = new T.AmbientLight(0xffffff, 0.22);
+      scene.add(ambLight);
+      sun = new T.DirectionalLight(0xfff4de, 1.05);
       sun.shadow.camera.left = sun.shadow.camera.bottom = -18;
       sun.shadow.camera.right = sun.shadow.camera.top = 18;
       sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
       sun.shadow.bias = -0.0008;
       scene.add(sun, sun.target);
-      terrainMat = new T.MeshLambertMaterial({ vertexColors: true });
-      // Meer + Meeresgrund (Flüsse und Seen liegen tiefer und füllen sich mit demselben Wasser)
+      terrainMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.90, metalness: 0.02, flatShading: false });
       const span = Math.max(maxX, maxZ) + 80;
-      seabed = new T.Mesh(new T.PlaneGeometry(span, span), new T.MeshLambertMaterial({ color: 0x1c4b6a }));
-      seabed.rotation.x = -Math.PI / 2; seabed.position.set(MID[0], -1.6, MID[1]);
-      scene.add(seabed);
-      const wg = new T.PlaneGeometry(span, span, 160, 160);
-      const wm = new T.MeshPhongMaterial({ color: 0x2f86c0, transparent: true, opacity: 0.78, shininess: 90, specular: 0x9fd8ff, flatShading: true });
-      wm.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = uTime; sh.uniforms.uWave = uWave;
-        sh.vertexShader = "uniform float uTime; uniform float uWave;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-          transformed.z += uWave * (sin(position.x * 0.9 + uTime * 1.2) + cos(position.y * 0.7 + uTime * 0.9)) * 0.035;`);
-      };
-      water = new T.Mesh(wg, wm);
-      water.rotation.x = -Math.PI / 2; water.position.set(MID[0], -0.1, MID[1]);
-      water.receiveShadow = true;
-      scene.add(water);
+      buildWater(span);
       buildModels(); geos(); hexGeos();
-      hlGroup = new T.Group(); pieceGroup = new T.Group();
-      scene.add(hlGroup, pieceGroup);
+      hlGroup = new T.Group(); pieceGroup = new T.Group(); ironGroup = new T.Group(); sheepGroup = new T.Group(); particleGroup = new T.Group();
+      scene.add(hlGroup, pieceGroup, ironGroup, sheepGroup, particleGroup);
+      if (HM) HM.setParticleGroup(particleGroup);
+      buildIronChains();
       hoverMesh = new T.Mesh(hexRingGeo, overlayMat(0xffffff, 0.85)); hoverMesh.visible = false; hoverMesh.renderOrder = 6;
       selMesh = new T.Mesh(hexRingGeo, overlayMat(0xffc107, 0.95)); selMesh.visible = false; selMesh.renderOrder = 7;
       goalMesh = new T.Mesh(new T.TorusGeometry(0.55, 0.06, 6, 32), new T.MeshBasicMaterial({ color: 0x60a5fa }));
@@ -1031,7 +1498,7 @@
 
     function sync() {
       if (needTerrain) { for (const ch of chunks.values()) if (ch.dirty || !ch.mesh) buildChunk(ch); needTerrain = false; needColors = false; needRender = true; }
-      if (needColors) { for (const ch of chunks.values()) if (ch.mesh) colorChunk(ch); needColors = false; needRender = true; }
+      if (needColors) { for (const ch of chunks.values()) if (ch.mesh) colorChunk(ch); updateWaterFog(); needColors = false; needRender = true; }
       if (needPieces) { syncPieces(); needPieces = false; needRender = true; }
       if (needProps) { rebuildProps(); needProps = false; needRender = true; }
       if (needHl.size) { for (const c of needHl) syncHl(c); needHl.clear(); needRender = true; }
@@ -1052,7 +1519,17 @@
         const d = goal[k] - cam[k];
         if (Math.abs(d) > 1e-4) { cam[k] += d * f; moving = true; } else cam[k] = goal[k];
       }
-      if (gfx.anim) { uTime.value += dt; needRender = true; }
+      if (gfx.anim) {
+        uTime.value += dt;
+        if (HM) {
+          HM.update(dt, uTime.value);
+          if (HM.materials.riverWater?.uniforms?.uTime) {
+            HM.materials.riverWater.uniforms.uTime.value = uTime.value;
+          }
+        }
+        updateSheepWalk(uTime.value);
+        needRender = true;
+      }
       if (!moving && !needRender) return;
       const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
       camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, 0.3 + sp * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
@@ -1210,6 +1687,9 @@
         if (renderer) {
           scene.traverse((o) => { o.geometry?.dispose?.(); });
           matCache.forEach((mm) => mm.dispose());
+          tintCache.forEach((mm) => mm.dispose());
+          if (HM) Object.values(HM.materials).forEach((mm) => mm.dispose?.());
+          if (waterSimpleMat) waterSimpleMat.dispose();
           renderer.dispose();
           renderer.forceContextLoss?.();
         }
