@@ -529,8 +529,8 @@
         MODELS.wheatHead = { mat: instMatFrom(sm.wheatHead, 0.085), geo: sg.wheatHead, noShadow: true };
         MODELS.hayShadow = { mat: sm.haystackShadow.clone(), geo: sg.shadowCircle, noShadow: true };
         MODELS.hay = { mat: sm.haystack.clone(), geo: sg.haystack };
-        MODELS.hayBandLow = { mat: sm.hayBandLow.clone(), geo: sg.hayBandLow, noShadow: true };
-        MODELS.hayBandHigh = { mat: sm.hayBandHigh.clone(), geo: sg.hayBandHigh, noShadow: true };
+        MODELS.hayBandLow = { mat: sm.hayBand.clone(), geo: sg.hayBandLow, noShadow: true };
+        MODELS.hayBandHigh = { mat: sm.hayBand.clone(), geo: sg.hayBandHigh, noShadow: true };
         MODELS.bush = { mat: instMatFrom(sm.hutBush, 0.03), geo: sg.hutBush };
         MODELS.flowerYellow = { mat: sm.flowerYellow.clone(), geo: ball(0.036), noShadow: true };
         MODELS.flowerWhite = { mat: sm.flowerWhite.clone(), geo: ball(0.034), noShadow: true };
@@ -1561,7 +1561,7 @@
     }
     let menuWatch = null;
 
-    loadThree().then((THREE) => { if (!dead) { initScene(THREE); resize(); } }).catch(() => { hint.textContent = "3D konnte nicht geladen werden."; });
+    loadThree().then((THREE) => { if (!dead) { initScene(THREE); resize(); } }).catch((err) => { console.error("3D-Fehler:", err); hint.textContent = "3D konnte nicht geladen werden."; });
 
     const fakeLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
     return {
