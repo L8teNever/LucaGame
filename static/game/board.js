@@ -367,33 +367,33 @@
     },
     // Stein: warmgraue Felsbrocken auf hellem Sand
     stein: {
-      base: "#ddd5c2", edge: "#9b927d",
-      art: `<ellipse cx="0" cy=".72" rx=".95" ry=".2" fill="#cbc2ac"/>
+      base: "#f4a65a", edge: "#b85f1c",
+      art: `<ellipse cx="0" cy=".72" rx=".95" ry=".2" fill="#dc8a3e"/>
             ${[[-.38, .22, .46], [.4, .32, .36], [.0, -.22, .5]].map(([x, y, r]) =>
-              `<polygon points="${x - r},${y + r * .35} ${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x - r * .6},${y + r * .8}" fill="#a59c88"/>
-               <polygon points="${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r * .05},${y - r * .05} ${x - r * .6},${y}" fill="#efe9dc"/>
-               <polygon points="${x + r * .05},${y - r * .05} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x + r * .15},${y + r * .45}" fill="#857c69"/>`).join("")}`,
+              `<polygon points="${x - r},${y + r * .35} ${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x - r * .6},${y + r * .8}" fill="#d9782b"/>
+               <polygon points="${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r * .05},${y - r * .05} ${x - r * .6},${y}" fill="#ffd5a0"/>
+               <polygon points="${x + r * .05},${y - r * .05} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x + r * .15},${y + r * .45}" fill="#a8500f"/>`).join("")}`,
     },
     // Eisen: Stahlblauer Grund, gestapelte Barren
     eisen: {
-      base: "#5d7088", edge: "#34455a",
+      base: "#939cab", edge: "#5d6573",
       art: (() => {
         // Barren: Vorderseite (Trapez) + helle Oberseite, mit Glanzstreifen
-        const bar = (x, y) => `<polygon points="${x - .38},${y + .32} ${x - .31},${y + .06} ${x + .31},${y + .06} ${x + .38},${y + .32}" fill="#8da1ba"/>
-          <polygon points="${x - .38},${y + .32} ${x - .35},${y + .2} ${x + .35},${y + .2} ${x + .38},${y + .32}" fill="#6f84a0"/>
-          <polygon points="${x - .31},${y + .06} ${x - .2},${y - .12} ${x + .2},${y - .12} ${x + .31},${y + .06}" fill="#e8eff7"/>
-          <polygon points="${x - .24},${y + .1} ${x - .12},${y + .1} ${x - .17},${y + .18} ${x - .28},${y + .18}" fill="#c9d6e6"/>`;
-        const star = (x, y, r) => `<path d="M${x} ${y - r} L${x + r * .25} ${y - r * .25} L${x + r} ${y} L${x + r * .25} ${y + r * .25} L${x} ${y + r} L${x - r * .25} ${y + r * .25} L${x - r} ${y} L${x - r * .25} ${y - r * .25} Z" fill="#fff" opacity=".9"/>`;
-        return `<ellipse cx="0" cy=".78" rx=".95" ry=".2" fill="#465872"/>
+        const bar = (x, y) => `<polygon points="${x - .38},${y + .32} ${x - .31},${y + .06} ${x + .31},${y + .06} ${x + .38},${y + .32}" fill="#dfe4ea"/>
+          <polygon points="${x - .38},${y + .32} ${x - .35},${y + .2} ${x + .35},${y + .2} ${x + .38},${y + .32}" fill="#a5adb9"/>
+          <polygon points="${x - .31},${y + .06} ${x - .2},${y - .12} ${x + .2},${y - .12} ${x + .31},${y + .06}" fill="#ffffff"/>
+          <polygon points="${x - .24},${y + .1} ${x - .12},${y + .1} ${x - .17},${y + .18} ${x - .28},${y + .18}" fill="#eef1f5"/>`;
+        const star = (x, y, r) => `<path d="M${x} ${y - r} L${x + r * .25} ${y - r * .25} L${x + r} ${y} L${x + r * .25} ${y + r * .25} L${x} ${y + r} L${x - r * .25} ${y + r * .25} L${x - r} ${y} L${x - r * .25} ${y - r * .25} Z" fill="#fff"/>`;
+        return `<ellipse cx="0" cy=".78" rx=".95" ry=".2" fill="#767f8d"/>
                 <g transform="translate(0 -.12) scale(1.22)">${bar(-.4, .38)}${bar(.4, .38)}${bar(0, .02)}</g>${star(.5, -.5, .14)}${star(-.58, -.35, .09)}`;
       })(),
     },
     // Kohle: dunkler Grund, glänzende schwarze Brocken
     kohle: {
-      base: "#2b2a33", edge: "#0f0e13",
-      art: `<ellipse cx="0" cy=".75" rx=".95" ry=".2" fill="#1c1b22"/>
+      base: "#101012", edge: "#000000",
+      art: `<ellipse cx="0" cy=".75" rx=".95" ry=".2" fill="#08080a"/>
             ${[[-.4, .25, .42], [.4, .3, .36], [.0, -.2, .46]].map(([x, y, r]) =>
-              `<polygon points="${x - r},${y + r * .3} ${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r},${y + r * .4} ${x + r * .3},${y + r * .85} ${x - r * .6},${y + r * .8}" fill="#17161c" stroke="#4a4858" stroke-width=".03"/>
+              `<polygon points="${x - r},${y + r * .3} ${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r},${y + r * .4} ${x + r * .3},${y + r * .85} ${x - r * .6},${y + r * .8}" fill="#050506" stroke="#3a3a44" stroke-width=".03"/>
                <polygon points="${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r * .1},${y - r * .1}" fill="#6d6c80"/>
                <path d="M${x - r * .3} ${y + r * .15} l${r * .3} ${r * .3}" stroke="#c4c8e0" stroke-width=".05" stroke-linecap="round"/>`).join("")}`,
     },
@@ -712,7 +712,7 @@
   // Farben der Rohstoffe auf der Minimap
   const MINI_COL = {
     weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64",
-    stein: "#ddd5c2", eisen: "#5d7088", kohle: "#2b2a33", wueste: "#d8bf84",
+    stein: "#f4a65a", eisen: "#939cab", kohle: "#101012", wueste: "#d8bf84",
   };
 
   // ---------- Ansicht + Zoom ----------
