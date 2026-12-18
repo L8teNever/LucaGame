@@ -1274,7 +1274,9 @@
       const stage = document.createElement("div");
       const side = document.createElement("aside");
       side.className = "lg-side";
-      root.append(stage, side);
+      const buildSide = document.createElement("aside"); // „Bauen“ steht links neben dem Spielfeld
+      buildSide.className = "lg-buildside";
+      root.append(stage, side, buildSide);
       let board = window.LucaBoard.create(stage, "classic");
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
 
@@ -1371,6 +1373,7 @@
         if (!st) {
           turnBar.innerHTML = `<div class="lg-sec-title">Spiel</div><div class="lg-muted">Spielstand wird geladen …</div>`;
           hud.innerHTML = "";
+          buildSide.innerHTML = "";
           return;
         }
         // Namen für Meldungen (der Host kennt sie aus der Lobby)
@@ -1619,11 +1622,11 @@
           : "";
         hud.innerHTML = gBar + orderSec
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Rohstoffe</span></div><div class="lg-inv">${items}</div></div>`
-          + `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen</span></div><div class="lg-btns">${btns.join("")}</div>`
-          + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`
           + fxSec + cardSec
           + `<div class="lg-foot">${endBtn}</div>`;
-        hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
+        buildSide.innerHTML = `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen</span></div><div class="lg-btns">${btns.join("")}</div>`
+          + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`;
+        buildSide.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
         hud.querySelectorAll(".lg-orders li").forEach((li) => {
           const id = li.dataset.id;
@@ -2313,6 +2316,7 @@
         info.remove();
         turnBar.remove();
         hud.remove();
+        buildSide.remove();
         if (gameActions && gameActionsHome) gameActionsHome.append(gameActions);
         gameMenu.remove();
       };

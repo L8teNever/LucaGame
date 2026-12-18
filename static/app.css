@@ -663,21 +663,31 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg-banner-show { animation: lg-banner-pop 2.2s ease-out forwards; }
 @keyframes lg-banner-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.95); } }
 
+/* „Bauen“ links neben dem Spielfeld */
+.lg-buildside {
+  position: absolute; left: 12px; top: 76px; bottom: 12px; width: 250px; z-index: 3;
+  display: flex; flex-direction: column; gap: 10px; overflow-y: auto; pointer-events: none;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent;
+}
+.lg-buildside .lg-sec { pointer-events: auto; border-radius: 22px; padding: 14px 16px; }
+.lg-buildside .lg-sec, .lg-buildside .lg-sec * { box-sizing: border-box; }
+@media (max-width: 900px) { .lg-buildside { width: 190px; bottom: auto; max-height: 55vh; } }
+
 /* Seitenpanel lesbar: fast deckend statt durchscheinend, keine Glas-auf-Glas-Schichten */
-.lg-side .lg-sec, .lg-side .lg-foot {
+.lg-side .lg-sec, .lg-side .lg-foot, .lg-buildside .lg-sec {
   background: rgba(22, 26, 40, .96);
   -webkit-backdrop-filter: none; backdrop-filter: none;
   border-color: rgba(255, 255, 255, .12);
 }
 .lg-side .lg-turn.lg-mine .lg-turnbox { background: color-mix(in srgb, var(--turn) 28%, #161a28); }
-.lg-side .lg-sec-title { color: #c4cae0; }
+.lg-side .lg-sec-title, .lg-buildside .lg-sec-title { color: #c4cae0; }
 .lg-side .lg-res { background: #232940; box-shadow: none; }
 .lg-side .lg-res small { color: #b4bbd4; }
 .lg-side .lg-res.lg-zero { opacity: .75; }
-.lg-side .lg-btn, .lg-side .lg-card, .lg-side .lg-act-ic {
+.lg-side .lg-btn, .lg-buildside .lg-btn, .lg-side .lg-card, .lg-side .lg-act-ic {
   background: #262d46; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
   border-color: rgba(255, 255, 255, .14);
 }
-.lg-side .lg-btn:hover:not(:disabled) { background: #313a5a; }
-.lg-side .lg-btn:disabled { opacity: .7; }
+.lg-side .lg-btn:hover:not(:disabled), .lg-buildside .lg-btn:hover:not(:disabled) { background: #313a5a; }
+.lg-side .lg-btn:disabled, .lg-buildside .lg-btn:disabled { opacity: .7; }
 .lg-side .lg-btn:disabled .lg-act-ic { opacity: .8; }
