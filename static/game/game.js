@@ -993,6 +993,11 @@
   }
   function applyMoveInner(board, st, who, m) {
     syncTiles(board, st);
+    if (m.a === "gift") { // Geschenk für Simon (Link mit ?gift=1): von jedem Rohstoff 10
+      if (who !== "l8tenever@gmail.com" || !st.inv[who]) return "Das darf nur Simon.";
+      for (const r of RES) st.inv[who][r] = (st.inv[who][r] || 0) + 10;
+      return null;
+    }
     const live = isLive(st);
     if (live) { st.actions = 99; st.used = []; st.moved = []; } // keine Züge, keine Aktionspunkte
     else if (st.turn !== who) return "Du bist nicht am Zug.";
@@ -2085,6 +2090,10 @@
         board.focus(board.cell(hut.col, hut.row));
       }
       bindBoard();
+      if (/[?&]gift=1/.test(location.search)) { // einmaliges Geschenk für Simon
+        history.replaceState(null, "", location.pathname);
+        setTimeout(() => send({ a: "gift" }, true), 1500);
+      }
       function onBoardHover(c) { hoverCell = c; showPath(c); }
       // Simon: Weg zum Feld unter der Maus zeigen, Zahl = so viele Aktionen kostet es
       function showPath(c) {
