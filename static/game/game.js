@@ -193,23 +193,23 @@
   // Bauen kostet nur Rohstoffe, keine Aktion. age = nötiges Zeitalter,
   // once = höchstens eins, hp = Haltbarkeit (jeder Treffer eines Fußsoldaten zieht 1 ab).
   const BUILDINGS = {
-    village: { cost: { holz: 2, stein: 1 }, age: 0, once: true, hp: 6 },
-    barracks: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, hp: 5 },
-    marketplace: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, once: true, hp: 4 },
-    wall: { cost: { stein: 2 }, age: 1, hp: 8 },
-    city: { cost: { holz: 4, stein: 2, eisen: 2 }, age: 1, once: true, hp: 10 },
+    village: { cost: { holz: 2, stein: 1 }, age: 0, once: true, hp: 1 },
+    barracks: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, hp: 1 },
+    marketplace: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, once: true, hp: 1 },
+    wall: { cost: { stein: 2 }, age: 1, hp: 1 },
+    city: { cost: { holz: 4, stein: 2, eisen: 2 }, age: 1, once: true, hp: 1 },
     // Städtezeitalter
-    castle: { cost: { stein: 3, eisen: 2, holz: 1 }, age: 2, once: true, hp: 12 },
-    factory: { cost: { holz: 2, stein: 2, weizen: 2, kohle: 2, eisen: 2, schafe: 2 }, age: 2, once: true, hp: 10 },
+    castle: { cost: { stein: 3, eisen: 2, holz: 1 }, age: 2, once: true, hp: 1 },
+    factory: { cost: { holz: 2, stein: 2, weizen: 2, kohle: 2, eisen: 2, schafe: 2 }, age: 2, once: true, hp: 1 },
     // Fabrikzeitalter
-    arsenal: { cost: { eisen: 2, stein: 2, schafe: 1 }, age: 3, hp: 6 },
-    church: { cost: { holz: 2, stein: 2, eisen: 2, schafe: 1 }, age: 3, once: true, hp: 6 },
-    outpost: { cost: { stein: 2, holz: 2 }, age: 3, hp: 5 },
-    bank: { cost: { eisen: 2, stein: 3, schafe: 2 }, age: 3, once: true, hp: 6 },
+    arsenal: { cost: { eisen: 2, stein: 2, schafe: 1 }, age: 3, hp: 1 },
+    church: { cost: { holz: 2, stein: 2, eisen: 2, schafe: 1 }, age: 3, once: true, hp: 1 },
+    outpost: { cost: { stein: 2, holz: 2 }, age: 3, hp: 1 },
+    bank: { cost: { eisen: 2, stein: 3, schafe: 2 }, age: 3, once: true, hp: 1 },
   };
-  const HP = { hut: 5, ...Object.fromEntries(Object.entries(BUILDINGS).map(([k, b]) => [k, b.hp])) };
+  const HP = { hut: 1, ...Object.fromEntries(Object.entries(BUILDINGS).map(([k, b]) => [k, b.hp])) };
   // Mauer auf Stufe 2 ausbauen (ab Städtezeitalter): mehr Haltbarkeit
-  const WALL2 = { cost: { holz: 2 }, age: 2, hp: 14 };
+  const WALL2 = { cost: { holz: 2 }, age: 2, hp: 1 };
   const maxHp = (p) => (p.kind === "wall" && p.level === 2 ? WALL2.hp : HP[p.kind]);
   // Schießen über alles hinweg (auch über Mauern): Reichweite in Feldern, Schaden an Gebäuden
   const SHOOT = { cannon: { range: 5, dmg: 2 }, outpost: { range: 5, dmg: 1 } };
@@ -620,7 +620,7 @@
     }
     for (const p of st.pieces) {
       if (p.kind === "villager" && !/-\d+$/.test(p.id)) p.id += "-0";
-      if (isBuilding(p)) p.hp ??= maxHp(p);
+      if (isBuilding(p)) p.hp = Math.min(p.hp ?? maxHp(p), maxHp(p)); // alle Gebäude haben nur 1 Leben
     }
     st.fx ??= {};
     for (const k of ["harvest", "ladder", "build", "sabotage"]) st.fx[k] ??= {};
