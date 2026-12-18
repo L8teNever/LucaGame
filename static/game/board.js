@@ -125,13 +125,52 @@
       rivers.push(pts);
     }
 
-    // Felder unter Fluss und See bleiben frei von Rohstoffen (Deko soll nichts verdecken)
-    const wet = new Set();
+    // Fluss und See auf das Sechseck-Raster legen: der See besteht aus ganzen Feldern,
+    // jeder Fluss ist eine Kette benachbarter Felder (Mitte -> Mitte, durch die Kantenmitte),
+    // dadurch schließen die Wasser-Texturen zweier Nachbarfelder immer nahtlos aneinander an.
+    const lakeSet = new Set();
     for (const [c, r] of all) {
       const [x, y] = px(c, r);
-      const inLake = lakes.some(([lx, ly, rx, ry]) => ((x - lx) / (rx + R)) ** 2 + ((y - ly) / (ry + R)) ** 2 <= 1);
-      if (inLake || rivers.some((pts) => pts.some(([qx, qy]) => Math.hypot(qx - x, qy - y) < R * 1.4))) wet.add(key(c, r));
+      if (lakes.some(([lx, ly, rx, ry]) => ((x - lx) / rx) ** 2 + ((y - ly) / ry) ** 2 <= 1)) lakeSet.add(key(c, r));
     }
+    const isNb = (a, b) => nb(...a).some(([c, r]) => c === b[0] && r === b[1]);
+    const riverCells = new Set();
+    const riverPaths = rivers.map((pts) => {
+      let chain = [];
+      const add = (q) => {
+        const k = key(...q);
+        if (lakeSet.has(k)) { chain = [q]; return; } // Fluss beginnt am letzten See-Feld
+        const at = chain.findIndex((x) => key(...x) === k);
+        if (at >= 0) { chain.length = at + 1; return; } // Schleife abschneiden
+        const last = chain[chain.length - 1];
+        if (last && !isNb(last, q)) {
+          // Lücke: gemeinsamen Nachbarn einfügen, der am nächsten an der Linie liegt
+          const mx = (px(...last)[0] + px(...q)[0]) / 2, my = (px(...last)[1] + px(...q)[1]) / 2;
+          const mid = nb(...last).filter((x) => isNb(x, q))
+            .sort((a, b) => Math.hypot(px(...a)[0] - mx, px(...a)[1] - my) - Math.hypot(px(...b)[0] - mx, px(...b)[1] - my))[0];
+          if (mid && !lakeSet.has(key(...mid))) chain.push(mid);
+        }
+        chain.push(q);
+      };
+      for (let i = 0; i + 1 < pts.length; i++) {
+        for (let k = 0; k < 4; k++) {
+          const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k / 4, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k / 4;
+          if (!inside(x, y)) continue;
+          const q = cellAt(x, y, size);
+          if (q && (!chain.length || key(...q) !== key(...chain[chain.length - 1]))) add(q);
+        }
+      }
+      for (const q of chain) if (!lakeSet.has(key(...q))) riverCells.add(key(...q));
+      // Linie: Feldmitten + ein Punkt draußen im Meer, damit der Fluss in die See mündet
+      const line = chain.map((q) => px(...q));
+      const [ex, ey] = line[line.length - 1], [ox, oy] = pts[pts.length - 1];
+      const d = Math.hypot(ox - ex, oy - ey) || 1;
+      line.push([ex + (ox - ex) / d * 2 * H, ey + (oy - ey) / d * 2 * H]);
+      return { cells: chain, line };
+    });
+
+    // Felder unter Fluss und See bleiben frei von Rohstoffen (Deko soll nichts verdecken)
+    const wet = new Set([...lakeSet, ...riverCells]);
 
     const used = new Map();
     const near = (c, r) => nb(c, r).some(([a, b]) => used.has(key(a, b)));
@@ -168,7 +207,7 @@
       return [X0 + Math.cos(a) * (e * A + R * 1.15), Y0 + Math.sin(a) * (e * B + R * 1.15)];
     });
     const tiles = [...used].map(([k, type]) => { const [col, row] = k.split(",").map(Number); return { col, row, type }; });
-    return { id: "simon", cols: C, rows: Rw, on, tiles, red: [], marks: starts, starts, deco: { rivers, lakes, coast, wet } };
+    return { id: "simon", cols: C, rows: Rw, on, tiles, red: [], marks: starts, starts, deco: { rivers: riverPaths.map((p) => p.line), riverCells: [...riverCells].map((k) => k.split(",").map(Number)), lakeCells: [...lakeSet].map((k) => k.split(",").map(Number)), coast, wet } };
   }
 
   // Alle Felder des Rasters als Objekte, Schlüssel "col,row"
@@ -409,19 +448,39 @@
     }
     if (m.deco) {
       const line = (pts) => "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${(y * t).toFixed(1)}`).join("L");
-      const ell = (pad) => m.deco.lakes.map(([x, y, rx, ry]) => `<ellipse cx="${x.toFixed(1)}" cy="${(y * t).toFixed(1)}" rx="${(rx + pad).toFixed(1)}" ry="${((ry + pad) * t).toFixed(1)}"/>`).join("");
+      // See = ganze Sechsecke, zu einer Fläche verschmolzen: Füllung über alle Felder,
+      // Uferlinie nur an den Außenkanten (Kante, hinter der kein See-Feld liegt)
+      const hexes = (list, rad) => list.map(([c, r]) => `M${hexPoints(...pos(c, r), R * rad, t)}Z`).join("");
+      const lakeC = m.deco.lakeCells || [];
+      const lakeK = new Set(lakeC.map(([c, r]) => c + "," + r));
+      let shore = "";
+      for (const [c, r] of lakeC) {
+        const [cx, cy] = center(c, r);
+        for (let i = 0; i < 6; i++) {
+          const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3, am = a0 + Math.PI / 6;
+          const nbc = cellAt(cx + Math.cos(am) * H, cy + Math.sin(am) * H, m);
+          if (nbc && lakeK.has(nbc.join(","))) continue;
+          shore += `M${(cx + Math.cos(a0) * R).toFixed(1)} ${((cy + Math.sin(a0) * R) * t).toFixed(1)}L${(cx + Math.cos(a1) * R).toFixed(1)} ${((cy + Math.sin(a1) * R) * t).toFixed(1)}`;
+        }
+      }
       const riv = m.deco.rivers.map(line).join("");
       const bankShift = iso ? -2.8 : -1.5;
+      const rl = `fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+      // Fluss-Felder bekommen einen feuchten, dunkleren Wiesenboden: so sieht man,
+      // welche Sechsecke zum Fluss gehören; der Wasserlauf verbindet die Kantenmitten
+      const riverGround = `<path d="${hexes(m.deco.riverCells || [], 1.02)}" fill="#3f6a22" opacity=".42"/>`;
       water = `<g class="lg-deco" pointer-events="none">
+        ${riverGround}
         <g transform="translate(0 ${bankShift})" opacity=".55">
-          <g fill="#3f6224">${ell(R * 0.34)}</g>
-          <path d="${riv}" fill="none" stroke="#3f6224" stroke-width="${R * 0.92}" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="${shore}" ${rl} stroke="#3f6224" stroke-width="${R * 0.4}"/>
+          <path d="${riv}" ${rl} stroke="#3f6224" stroke-width="${R * 0.92}"/>
         </g>
-        <g fill="#3689bd">${ell(R * 0.24)}</g>
-        <path d="${riv}" fill="none" stroke="#3689bd" stroke-width="${R * 0.78}" stroke-linecap="round" stroke-linejoin="round"/>
-        <g fill="#6dc2ec">${ell(-R * 0.04)}</g>
-        <path d="${riv}" fill="none" stroke="#6dc2ec" stroke-width="${R * 0.44}" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="${riv}" fill="none" stroke="#c3ecff" stroke-width="${R * 0.14}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+        <path d="${riv}" ${rl} stroke="#3689bd" stroke-width="${R * 0.78}"/>
+        <path d="${riv}" ${rl} stroke="#6dc2ec" stroke-width="${R * 0.44}"/>
+        <path d="${riv}" ${rl} stroke="#c3ecff" stroke-width="${R * 0.14}" opacity=".55"/>
+        <path d="${hexes(lakeC, 1.04)}" fill="#6dc2ec"/>
+        <path d="${hexes(lakeC, 0.55)}" fill="#8fd3f2" opacity=".35"/>
+        <path d="${shore}" ${rl} stroke="#3689bd" stroke-width="${R * 0.26}"/>
       </g>`;
     }
 
