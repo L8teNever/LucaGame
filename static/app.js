@@ -240,10 +240,10 @@
       start.disabled = !enough;
       const mode = $("mode-sel");
       mode.classList.toggle("hidden", !host);
-      try { mode.value = localStorage.getItem("lg-mode") === "simon" ? "simon" : "classic"; } catch {}
+      try { const v = localStorage.getItem("lg-mode"); mode.value = v === "simon" || v === "simon2" ? v : "classic"; } catch {}
       const opts = $("simon-opts");
       if (opts) {
-        opts.classList.toggle("hidden", !host || mode.value !== "simon");
+        opts.classList.toggle("hidden", !host || mode.value === "classic");
         try {
           $("opt-fog").checked = localStorage.getItem("lg-simon-fog") !== "0";
           $("opt-3d").checked = localStorage.getItem("lg-simon-3d") !== "0";
@@ -376,7 +376,7 @@
   // Spielmodus & Simon-Einstellungen merkt sich der Host lokal; das Spiel übernimmt sie beim Start
   $("mode-sel").onchange = (e) => {
     try { localStorage.setItem("lg-mode", e.target.value); } catch {}
-    $("simon-opts")?.classList.toggle("hidden", e.target.value !== "simon");
+    $("simon-opts")?.classList.toggle("hidden", e.target.value === "classic");
   };
   if ($("opt-auto")) $("opt-auto").onchange = (e) => { try { localStorage.setItem("lg-simon-auto", e.target.checked ? "1" : "0"); } catch {} };
   if ($("opt-fog")) $("opt-fog").onchange = (e) => { try { localStorage.setItem("lg-simon-fog", e.target.checked ? "1" : "0"); } catch {} };

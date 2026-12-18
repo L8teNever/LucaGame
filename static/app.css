@@ -620,3 +620,40 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur
 }
 .lg-gamemenu .game-actions .btn { justify-content: center; width: 100%; }
 .lg-gamemenu .game-actions .btn.hidden { display: none; }
+
+/* Simon 2: echtes 3D (Three.js) */
+.lg3-root { background: #9cc9e6; }
+.lg3-view { position: absolute; inset: 0; }
+.lg3-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+html.lg-dragging .lg3-canvas { cursor: grabbing; }
+.lg3-tip {
+  position: absolute; z-index: 6; max-width: 260px; padding: 5px 10px; border-radius: 10px; pointer-events: none;
+  font-size: 12px; color: #eef1f8; white-space: pre-line;
+  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.02) 40%), rgba(20, 24, 36, .62);
+  -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, .18);
+}
+.lg3-toasts { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; gap: 6px; pointer-events: none; }
+.lg3-toast {
+  padding: 8px 14px; border-radius: 12px; font-size: 13px; color: #fff; transition: opacity .5s, transform .5s;
+  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.02) 40%), rgba(20, 24, 36, .55);
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 8px 26px rgba(0, 0, 0, .3);
+}
+.lg3-toast.out { opacity: 0; transform: translateY(-8px); }
+.lg3-gfx {
+  position: absolute; right: 12px; bottom: 84px; z-index: 6; width: 250px; box-sizing: border-box; max-height: calc(100% - 100px); overflow-y: auto; padding: 10px 12px; border-radius: 14px;
+  display: grid; gap: 8px; font-size: 12.5px; color: #e6e9f2;
+  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.02) 40%), rgba(20, 24, 36, .6);
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 10px 34px rgba(0, 0, 0, .32);
+}
+.lg3-gfx[hidden] { display: none; }
+.lg3-gfx-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.lg3-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.lg3-row input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.lg3-row select { max-width: 140px; background: rgba(255,255,255,.1); color: inherit; border: 1px solid rgba(255,255,255,.18); border-radius: 7px; padding: 3px 6px; font: inherit; }
+.lg3-row select option { color: #111; }
+.lg3-row span { color: #aeb4c4; font-size: 11.5px; }
+.lg3-hw { font-size: 11px; color: #aeb4c4; line-height: 1.4; word-break: break-word; }
+.lg3-btns { display: flex; gap: 6px; }

@@ -174,9 +174,9 @@
   // Spielmodi: „classic“ = das ursprüngliche Spiel. „simon“ = große Karte ohne Markt,
   // Einheiten dürfen mehrmals pro Zug (z. B. 5 Schritte oder 4 Schritte + Abbauen),
   // Aktionen pro Zug je Zeitalter.
-  const MODES = { classic: "Klassisch", simon: "Simon" };
+  const MODES = { classic: "Klassisch", simon: "Simon", simon2: "Simon 2" };
   const SIMON_ACTIONS = [3, 5, 7, 10]; // Hütten, Dörfer, Städte, Fabriken
-  const isSimon = (st) => st.mode === "simon";
+  const isSimon = (st) => st.mode === "simon" || st.mode === "simon2";
   const maxActions = (st, who) => (isSimon(st) ? SIMON_ACTIONS[ageOf(st, who)] : ACTIONS);
   // Einheit ist für diesen Zug fertig (im Simon-Modus nur Schießen von Gebäuden und frisch Gekaufte)
   const done = (st, p) => { if (!isSimon(st) || isBuilding(p)) st.used.push(p.id); };
@@ -1332,13 +1332,16 @@
           }
           const title = `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${extra}</title>`;
           const pc = board.cell(p.col, p.row);
-          const art = p.kind === "wall"
-            ? wallArt(board, pc, board.neighbors(pc).filter((n) => {
-              const q = pieceAt(st, n.col, n.row);
-              return q?.kind === "wall" && q.owner === p.owner && (!visMap || q.owner === me || visMap[n.col * bRows + n.row] === 2);
-            }), p.level === 2, slotOf(p.owner))
+          const links = p.kind === "wall" ? board.neighbors(pc).filter((n) => {
+            const q = pieceAt(st, n.col, n.row);
+            return q?.kind === "wall" && q.owner === p.owner && (!visMap || q.owner === me || visMap[n.col * bRows + n.row] === 2);
+          }) : [];
+          // 3D-Brett (Simon 2) baut die Figur selbst aus diesen Angaben
+          const info3d = board.is3d ? { piece: { kind: p.kind, color: slotOf(p.owner).color, level: p.level || 1, links, hp: isBuilding(p) ? p.hp ?? maxHp(p) : 0, max: isBuilding(p) ? maxHp(p) : 0, shield: !!p.shield, mine: p.owner === me } } : null;
+          const art = board.is3d ? "" : p.kind === "wall"
+            ? wallArt(board, pc, links, p.level === 2, slotOf(p.owner))
             : artOf(board, p.kind)(slotOf(p.owner));
-          const g = board.place(pc, title + art + bar, p.id);
+          const g = board.place(pc, title + art + bar, p.id, info3d);
           g.classList.toggle("lg-p3d", !!g.querySelector(".lg-a3"));
           if (used) g.classList.add("lg-used");
           if (idle) g.classList.add("lg-idle");
@@ -1357,13 +1360,14 @@
             const bar = hp < max ? hpBar(hp, max) : "";
             const title = `<title>${LABEL[b.kind]} von ${esc(nameOf(b.owner))}${b.level === 2 ? " (Stufe 2)" : ""} · zuletzt gesehen (im Nebel)</title>`;
             const id = `fog-${k}`;
-            const art = b.kind === "wall"
-              ? wallArt(board, c, board.neighbors(c).filter((n) => {
-                const q = fd.bld[n.key];
-                return q?.kind === "wall" && q.owner === b.owner && visMap[n.col * bRows + n.row] === 1;
-              }), b.level === 2, slotOf(b.owner))
+            const links = b.kind === "wall" ? board.neighbors(c).filter((n) => {
+              const q = fd.bld[n.key];
+              return q?.kind === "wall" && q.owner === b.owner && visMap[n.col * bRows + n.row] === 1;
+            }) : [];
+            const art = board.is3d ? "" : b.kind === "wall"
+              ? wallArt(board, c, links, b.level === 2, slotOf(b.owner))
               : artOf(board, b.kind)(slotOf(b.owner));
-            board.place(c, title + art + bar, id, { shrouded: true });
+            board.place(c, title + art + bar, id, { shrouded: true, piece: board.is3d ? { kind: b.kind, color: slotOf(b.owner).color, level: b.level || 1, links, hp, max } : null });
             drawn.add(id);
             miniDots.push({ col, row, color: slotOf(b.owner).color, big: true, shrouded: true });
           }
@@ -1689,9 +1693,10 @@
       // Menü neben dem Gebäude halten (auch beim Zoomen/Verschieben)
       function placeMenu() {
         if (menu.hidden || !menuFor) return;
-        const el = board.svg.querySelector(`[data-id="${CSS.escape(menuFor)}"]`);
-        if (!el) return;
-        const r = el.getBoundingClientRect(), o = root.getBoundingClientRect();
+        const el = board.is3d ? null : board.svg.querySelector(`[data-id="${CSS.escape(menuFor)}"]`);
+        const r = board.is3d ? board.rectOf(menuFor) : el?.getBoundingClientRect();
+        if (!r) return;
+        const o = root.getBoundingClientRect();
         const w = menu.offsetWidth, h = menu.offsetHeight;
         let x = r.right - o.left + 8, y = r.top - o.top + r.height / 2 - h / 2;
         if (x + w > o.width - 8) x = r.left - o.left - w - 8;
@@ -1827,15 +1832,15 @@
         if (!st) {
           // Neues Spiel: Modus & Simon-Einstellungen aus der Lobby (vom Host gewählt)
           let mode = "classic";
-          try { mode = localStorage.getItem("lg-mode") === "simon" ? "simon" : "classic"; } catch {}
-          let fog = mode === "simon";
-          if (mode === "simon") {
+          try { const v = localStorage.getItem("lg-mode"); mode = v === "simon" || v === "simon2" ? v : "classic"; } catch {}
+          let fog = mode !== "classic";
+          if (mode !== "classic") {
             try { const f = localStorage.getItem("lg-simon-fog"); if (f !== null) fog = f === "1"; } catch {}
           }
-          let auto = mode === "simon";
+          let auto = mode !== "classic";
           try { if (auto && localStorage.getItem("lg-simon-auto") === "0") auto = false; } catch {}
           st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode, fog, auto };
-          if (mode === "simon") {
+          if (mode !== "classic") {
             // Jedes Spiel eine neue Zufallskarte, Basen für alle, die gerade in der Lobby sind
             let size = "normal", res = "normal";
             try { size = localStorage.getItem("lg-simon-size") || size; res = localStorage.getItem("lg-simon-res") || res; } catch {}
@@ -1912,12 +1917,14 @@
       }
       // Passt die Karte nicht zum Spielmodus, das Brett neu aufbauen
       function useMap(st) {
-        const id = st?.mode === "simon" ? "simon" : "classic";
+        const id = st && isSimon(st) ? "simon" : "classic";
         const o = id === "simon" ? st.map : undefined;
-        const k = o ? [o.seed ?? "", o.size || "normal", o.players || 4, o.res || "normal"].join(":") : id;
+        // Simon 2: gleiche Karte, aber echtes 3D (Three.js)
+        const three = st?.mode === "simon2" && !!window.LucaBoard3D;
+        const k = (o ? [o.seed ?? "", o.size || "normal", o.players || 4, o.res || "normal"].join(":") : id) + (three ? ":3d" : "");
         if (board.mapKey === k) return;
         board.destroy();
-        board = window.LucaBoard.create(stage, id, o);
+        board = three ? window.LucaBoard3D.create(stage, o) : window.LucaBoard.create(stage, id, o);
         stage.append(info, menu);
         drawn.clear();
         bindBoard();
@@ -1936,6 +1943,12 @@
       function onBoardHover(c) { hoverCell = c; showPath(c); }
       // Simon: Weg zum Feld unter der Maus zeigen, Zahl = so viele Aktionen kostet es
       function showPath(c) {
+        if (board.is3d) {
+          const x = c && range.get(c.key);
+          board.highlight(x ? pathTo(range, c) : [], "lg-path");
+          board.pathLabel(x ? c : null, x?.dist);
+          return;
+        }
         const ov = board.layer("overlay");
         ov.querySelectorAll(".lg-path-n").forEach((el) => el.remove());
         const x = c && range.get(c.key);
