@@ -599,7 +599,8 @@
     st.inv ??= {};
     // Lehm gibt es nicht mehr: Bestände und Karten-Felder werden zu Eisen
     for (const v of Object.values(st.inv)) if (v && "lehm" in v) { v.eisen = (v.eisen || 0) + (v.lehm || 0); delete v.lehm; }
-    for (const f of Object.values(st.fogData || {})) for (const k of Object.keys(f?.tiles || {})) if (f.tiles[k] === "lehm") f.tiles[k] = "eisen";
+    const noLehm = (o) => { for (const k of Object.keys(o)) { const v = o[k]; if (v === "lehm") o[k] = "eisen"; else if (v && typeof v === "object") noLehm(v); } };
+    noLehm(st); // auch nachwachsende Felder, Aufträge, Karten und Nebel-Gedächtnis
     st.nextId ??= 1;
     st.news ??= { n: 0, text: "" };
     st.desert ??= [];
