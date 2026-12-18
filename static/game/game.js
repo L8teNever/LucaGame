@@ -180,6 +180,9 @@
   const maxActions = (st, who) => (isSimon(st) ? SIMON_ACTIONS[ageOf(st, who)] : ACTIONS);
   // Einheit ist für diesen Zug fertig (im Simon-Modus nur Schießen von Gebäuden und frisch Gekaufte)
   const done = (st, p) => { if (!isSimon(st) || isBuilding(p)) st.used.push(p.id); };
+  // Live-Modus: Simon mit Automatik hat keine Züge, alle spielen gleichzeitig. Jede Figur darf nach einer Aktion kurz nicht.
+  const isLive = (st) => isSimon(st) && !!st.auto;
+  const LIVE_STEP = 600; // ms Pause je Figur zwischen zwei Aktionen
   const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
   const AUTO_STEP = 350; // ms zwischen zwei Automatik-Schritten (damit man zusehen kann)
   const RES = ["weizen", "holz", "schafe", "stein", "eisen", "kohle"];
@@ -514,7 +517,7 @@
   // Kanone/Außenposten: alle Gegner in Reichweite (schießt über Mauern hinweg, bei Nebel nur sichtbare)
   function shotTargets(board, st, p) {
     const w = SHOOT[p.kind];
-    if (!w || st.fx?.truce || st.turn !== p.owner || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
+    if (!w || st.fx?.truce || (!isLive(st) && st.turn !== p.owner) || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
     const area = within(board, board.cell(p.col, p.row), w.range);
     return st.pieces.filter((t) => t.owner !== p.owner && area.has(`${t.col},${t.row}`) && isVisibleTo(board, st, p.owner, t.col, t.row));
   }
@@ -921,10 +924,13 @@
   }
   function applyMoveInner(board, st, who, m) {
     syncTiles(board, st);
-    if (st.turn !== who) return "Du bist nicht am Zug.";
+    const live = isLive(st);
+    if (live) { st.actions = 99; st.used = []; st.moved = []; } // keine Züge, keine Aktionspunkte
+    else if (st.turn !== who) return "Du bist nicht am Zug.";
     const inv = st.inv[who];
 
     if (m.a === "end") {
+      if (live) return null;
       startTurn(st, nextTurn(st, who));
       return null;
     }
@@ -1070,6 +1076,7 @@
       if (st.used.includes(b.id) || st.moved.includes(b.id)) return `${LABEL[b.kind]} war in diesem Zug schon dran.`;
       const t = shotTargets(board, st, b).find((x) => x.id === m.target);
       if (!t) return `Kein Gegner in Reichweite (${SHOOT[b.kind].range} Felder).`;
+      if (isLive(st)) { if ((b.cd || 0) > Date.now()) return "Noch einen Moment …"; b.cd = Date.now() + LIVE_STEP * 3; }
       hit(st, b, t, SHOOT[b.kind].dmg);
       if (st.actions <= 0) startTurn(st, nextTurn(st, who));
       return null;
@@ -1085,6 +1092,7 @@
       let moved = 0;
       for (const p of groupOrder(board, st, units, m.dir)) {
         if (st.actions <= 0) break;
+        if (isLive(st)) { if ((p.cd || 0) > Date.now()) continue; p.cd = Date.now() + LIVE_STEP; }
         const t = stepCell(board, p, m.dir);
         if (t && has(reachable(board, st, p), t.col, t.row)) { if (walkStep(board, st, p, t.col, t.row)) moved++; }
       }
@@ -1118,13 +1126,14 @@
     }
 
     // Ab hier kostet alles eine Aktion
+    if (live && (p.cd || 0) > Date.now()) return "Noch einen Moment …";
     if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
     if (st.used.includes(p.id)) return `Dieser ${LABEL[p.kind]} war in diesem Zug schon dran.`;
 
     if (m.a === "path") {
       // Simon: mehrere Schritte auf einmal, je Schritt eine Aktion
       if (!isSimon(st)) return "Das geht nur im Simon-Modus.";
-      const steps = Array.isArray(m.steps) ? m.steps : [];
+      const steps = (Array.isArray(m.steps) ? m.steps : []).slice(0, live ? 1 : 99);
       if (!steps.length || steps.length > st.actions) return "So weit kommt er mit deinen Aktionen nicht.";
       if (st.fog) {
         // Im Nebel Schritt für Schritt laufen: deckt unterwegs auf und hält vor unerwartetem Hindernis an
@@ -1165,7 +1174,8 @@
     } else return "Unbekannte Aktion.";
 
     // Automatik: Zug nicht sofort beenden, man darf danach noch kaufen/bauen (endet sonst nach AUTO_END)
-    if (st.actions <= 0 && !m.auto) startTurn(st, nextTurn(st, who));
+    if (live) { p.cd = Date.now() + LIVE_STEP; st.actions = 99; }
+    else if (st.actions <= 0 && !m.auto) startTurn(st, nextTurn(st, who));
     return null;
   }
 
@@ -1227,7 +1237,7 @@
       const slotOf = (email) => SLOTS[st.players[email]?.slot ?? 0];
       let accentCol = null;
       const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
-      const myTurn = () => !!st && st.turn === me;
+      const myTurn = () => !!st && (isLive(st) ? !!st.players[me] : st.turn === me);
       const pickedPiece = () => (picked && st?.pieces.find((x) => x.id === picked)) || null;
 
       function placeCells() {
@@ -1394,7 +1404,7 @@
         {
           // Banner mittig als Animation bei jedem Zugwechsel, verschwindet nach kurzer Zeit, dazu ein kleiner Ton
           const key = `${st.turn}|${st.turnNo}`;
-          if (!st.turn || !st.players[st.turn]) bannerKey = "";
+          if (isLive(st) || !st.turn || !st.players[st.turn]) bannerKey = "";
           else if (key !== bannerKey) {
             bannerKey = key;
             clearTimeout(bannerTimer);
@@ -1430,7 +1440,7 @@
         }
         const n = Math.max(0, st.actions);
         const pips = `<div class="lg-pips">${Array.from({ length: Math.max(maxActions(st, st.turn), n) }, (_, i) => `<i${i < n ? " class=\"on\"" : ""}></i>`).join("")}</div>`;
-        const head = !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
+        const head = isLive(st) ? "Live – alle gleichzeitig" : !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
         const rows = st.order.map((e) => {
           const s = slotOf(e);
           const now = e === st.turn;
@@ -1442,8 +1452,8 @@
         if (stuck && !deadlines.has(st.stuck)) deadlines.set(st.stuck, Date.now() + AUTO_END * 1000);
         // Spieler-Liste nur beim Drüberfahren (am Handy: antippen)
         turnBar.innerHTML = `<div class="lg-sec lg-turnbox" tabindex="0" title="">`
-          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? (st.fog ? " · Simon · Nebel" : " · Modus Simon") + (st.auto ? " · Auto" : "") : ""}</span><span>${n}/${maxActions(st, st.turn)} Aktionen</span></div>`
-          + `<div class="lg-turn-who">${head}</div>${pips}`
+          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? (st.fog ? " · Simon · Nebel" : " · Modus Simon") + (st.auto ? " · Auto" : "") : ""}</span><span>${isLive(st) ? "" : `${n}/${maxActions(st, st.turn)} Aktionen`}</span></div>`
+          + `<div class="lg-turn-who">${head}</div>${isLive(st) ? "" : pips}`
           + (stuck ? `<div class="lg-auto">${icon("clock")}<span>${st.auto && st.actions <= 0 ? (mine ? "Keine Aktionen mehr – noch kaufen/bauen oder" : "Keine Aktionen mehr –") : mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></span></div>` : "")
           + `<div class="lg-pl-pop"><div class="lg-sec-title"><span>Spieler</span><span>${st.order.length}</span></div><ul class="lg-players">${rows}</ul></div></div>`;
         tick();
@@ -1498,7 +1508,7 @@
           mine && fx.rush?.length && "Eilmarsch: eine Einheit darf 2 Felder laufen",
         ].filter(Boolean);
         const fxSec = fxList.length ? `<div class="lg-sec lg-fx"><div class="lg-sec-title"><span>Aktive Karten</span></div>${fxList.map((t) => `<p>${icon("card")}${t}</p>`).join("")}</div>` : "";
-        const endBtn = `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>${icon("skip")}Zug beenden</button>`;
+        const endBtn = isLive(st) ? `<button class="lg-btn lg-end" hidden></button>` : `<button class="lg-btn lg-end" ${mine ? "" : "disabled"}>${icon("skip")}Zug beenden</button>`;
         // Gruppe: Richtungsknöpfe
         const gp = groupPieces();
         const gBar = gp.length > 1
@@ -1752,7 +1762,7 @@
 
       // Host: Kann der Spieler am Zug nichts mehr machen (oder hat die Automatik alle Aktionen
       // verbraucht), endet sein Zug nach AUTO_END Sekunden.
-      const stuckNow = () => !!st?.turn && (!canAct(board, st, st.turn) || (st.auto && st.actions <= 0));
+      const stuckNow = () => !!st?.turn && !isLive(st) && (!canAct(board, st, st.turn) || (st.auto && st.actions <= 0));
       function checkStuck() {
         const stuck = stuckNow();
         if (!stuck) {
@@ -1819,6 +1829,7 @@
       let autoTimer = null, autoTurn = null, autoLast = null;
       const autoSkip = new Set();
       function autoCandidates() {
+        if (isLive(st)) return st.pieces.filter((p) => st.orders?.[p.id] && st.players[p.owner]);
         if (!st?.auto || !st.turn || st.actions <= 0) return [];
         if (autoTurn !== st.turnNo) { autoTurn = st.turnNo; autoSkip.clear(); }
         return st.pieces.filter((p) => p.owner === st.turn && st.orders?.[p.id] && !autoSkip.has(p.id));
@@ -1832,6 +1843,19 @@
         if (!alive || !st) return;
         const list = autoCandidates();
         if (!list.length) return;
+        if (isLive(st)) {
+          // alle Figuren mit Auftrag gleichzeitig, jede nach ihrer Pause
+          const now = Date.now();
+          let did = false;
+          for (const p of list) {
+            if ((p.cd || 0) > now) continue;
+            const mv = autoMove(board, st, p);
+            if (mv && !applyMove(board, st, p.owner, { ...mv, auto: true })) did = true;
+          }
+          if (did) hostUpdate();
+          else if (autoCandidates().length) autoTimer = setTimeout(autoTick, 700);
+          return;
+        }
         // reihum: mit der Figur nach der zuletzt bewegten anfangen
         const i = list.findIndex((p) => p.id === autoLast);
         const ring = [...list.slice(i + 1), ...list.slice(0, i + 1)];
