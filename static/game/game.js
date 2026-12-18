@@ -22,10 +22,10 @@
   // Klassisch: höchstens 4 Spieler, jeder in einer Ecke, die ersten beiden schräg
   // gegenüber. Simon: bis zu 8 Spieler, Basen kommen von der Karte (board.starts).
   const SLOTS = [
-    { corner: [0, 0], color: "#d93030", light: "#fde8e8", name: "Rot" },
-    { corner: [1, 1], color: "#2563eb", light: "#e3ecfd", name: "Blau" },
-    { corner: [1, 0], color: "#16a34a", light: "#e3f6e9", name: "Grün" },
-    { corner: [0, 1], color: "#d99a06", light: "#fdf3d8", name: "Gelb" },
+    { corner: [1, 0], color: "#d93030", light: "#fde8e8", name: "Rot" },
+    { corner: [0, 1], color: "#2563eb", light: "#e3ecfd", name: "Blau" },
+    { corner: [0, 0], color: "#16a34a", light: "#e3f6e9", name: "Grün" },
+    { corner: [1, 1], color: "#d99a06", light: "#fdf3d8", name: "Gelb" },
     { color: "#9333ea", light: "#f1e6fd", name: "Lila" },
     { color: "#0891b2", light: "#dff4f9", name: "Türkis" },
     { color: "#ea580c", light: "#fdeadb", name: "Orange" },
