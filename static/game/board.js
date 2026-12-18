@@ -378,12 +378,14 @@
     eisen: {
       base: "#5d7088", edge: "#34455a",
       art: (() => {
-        const bar = (x, y) => `<polygon points="${x - .42},${y + .27} ${x - .3},${y} ${x + .3},${y} ${x + .42},${y + .27}" fill="#a9b9cc"/>
-          <polygon points="${x - .3},${y} ${x + .3},${y} ${x + .26},${y + .09} ${x - .26},${y + .09}" fill="#eef3f8"/>
-          <path d="M${x - .22} ${y + .19} h.3" stroke="#7f92a9" stroke-width=".04" stroke-linecap="round"/>`;
-        return `<rect x="-1" y=".62" width="2" height=".6" fill="#4a5b72"/>
-                ${bar(-.44, .36)}${bar(.44, .36)}${bar(0, .06)}
-                <circle cx="-.5" cy="-.4" r=".05" fill="#fff" opacity=".8"/><circle cx=".55" cy="-.3" r=".035" fill="#fff" opacity=".7"/><circle cx=".1" cy="-.55" r=".04" fill="#fff" opacity=".7"/>`;
+        // Barren: Vorderseite (Trapez) + helle Oberseite, mit Glanzstreifen
+        const bar = (x, y) => `<polygon points="${x - .38},${y + .32} ${x - .31},${y + .06} ${x + .31},${y + .06} ${x + .38},${y + .32}" fill="#8da1ba"/>
+          <polygon points="${x - .38},${y + .32} ${x - .35},${y + .2} ${x + .35},${y + .2} ${x + .38},${y + .32}" fill="#6f84a0"/>
+          <polygon points="${x - .31},${y + .06} ${x - .2},${y - .12} ${x + .2},${y - .12} ${x + .31},${y + .06}" fill="#e8eff7"/>
+          <polygon points="${x - .24},${y + .1} ${x - .12},${y + .1} ${x - .17},${y + .18} ${x - .28},${y + .18}" fill="#c9d6e6"/>`;
+        const star = (x, y, r) => `<path d="M${x} ${y - r} L${x + r * .25} ${y - r * .25} L${x + r} ${y} L${x + r * .25} ${y + r * .25} L${x} ${y + r} L${x - r * .25} ${y + r * .25} L${x - r} ${y} L${x - r * .25} ${y - r * .25} Z" fill="#fff" opacity=".9"/>`;
+        return `<ellipse cx="0" cy=".78" rx=".95" ry=".2" fill="#465872"/>
+                <g transform="translate(0 -.12) scale(1.22)">${bar(-.4, .38)}${bar(.4, .38)}${bar(0, .02)}</g>${star(.5, -.5, .14)}${star(-.58, -.35, .09)}`;
       })(),
     },
     // Kohle: dunkler Grund, glänzende schwarze Brocken
