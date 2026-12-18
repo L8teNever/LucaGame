@@ -818,11 +818,9 @@
     let attacked = false;
     if (isSimon(st)) return true; // Simon: darf weiterlaufen, abbauen oder angreifen (Spieler wählt)
     if (isKnight(p)) {
-      // Nach dem Laufen schaut er sich um: genau ein Gegner -> sofort angreifen,
-      // mehrere -> der Spieler wählt, keiner -> fertig
+      // Nach dem Laufen greift er nicht von selbst an: steht ein Gegner daneben, wählt der Spieler (Angriff = eigene Aktion)
       const t = targets(board, st, p);
-      if (t.length === 1 && st.actions > 0) { hit(st, p, t[0]); attacked = true; }
-      else if (t.length > 1 && st.actions > 0) st.moved.push(p.id);
+      if (t.length && st.actions > 0) st.moved.push(p.id); // angreifen ist eine eigene Aktion: der Spieler wählt
       else st.used.push(p.id);
     } else st.used.push(p.id);
     // Eilmarsch: einmal zusätzlich laufen
