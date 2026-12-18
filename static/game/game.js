@@ -165,8 +165,8 @@
   };
   const LABEL = {
     hut: "Hütte", village: "Dorf", barracks: "Kaserne", marketplace: "Marktplatz", wall: "Mauer", city: "Stadt",
-    castle: "Burg", factory: "Fabrik", arsenal: "Arsenal", church: "Kirche", outpost: "Außenposten", bank: "Bank",
-    villager: "Dorfbewohner", soldier: "Fußsoldat", cannon: "Kanone",
+    castle: "Burg", factory: "Fabrik", arsenal: "Arsenal", church: "Kirche", outpost: "Wachturm", bank: "Bank",
+    villager: "Dorfbewohner", soldier: "Ritter", cannon: "Kanone",
   };
 
   // ---------- Regeln ----------
@@ -194,8 +194,8 @@
   // once = höchstens eins, hp = Haltbarkeit (jeder Treffer eines Fußsoldaten zieht 1 ab).
   const BUILDINGS = {
     village: { cost: { holz: 2, stein: 1 }, age: 0, once: true, hp: 1 },
-    barracks: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, hp: 1 },
-    marketplace: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, once: true, hp: 1 },
+    barracks: { cost: { holz: 2, stein: 1, kohle: 1, eisen: 1 }, age: 1, hp: 1 },
+    marketplace: { cost: { holz: 1, schafe: 1, weizen: 1 }, age: 1, once: true, hp: 1 },
     wall: { cost: { stein: 2 }, age: 1, hp: 1 },
     city: { cost: { holz: 4, stein: 2, eisen: 2 }, age: 1, once: true, hp: 1 },
     // Städtezeitalter
@@ -213,6 +213,7 @@
   const maxHp = (p) => (p.kind === "wall" && p.level === 2 ? WALL2.hp : HP[p.kind]);
   // Schießen über alles hinweg (auch über Mauern): Reichweite in Feldern, Schaden an Gebäuden
   const SHOOT = { cannon: { range: 5, dmg: 2 }, outpost: { range: 5, dmg: 1 } };
+  const shootOf = (st, k) => (SHOOT[k] && !isSimon(st) ? { ...SHOOT[k], range: 2 } : SHOOT[k]); // klassisch: 2 Felder
   // Einheiten: werden neben einem passenden eigenen Gebäude gekauft.
   // Kaufen kostet nur Rohstoffe, keine Aktion. Neue Einheiten sind erst im nächsten Zug dran.
   const UNITS = {
@@ -222,7 +223,7 @@
   };
   // Karten: je Gebäude eine eigene Sorte (Markt, Burg, Kirche). Beim Kauf wird eine Karte der Sorte zufällig gezogen.
   const CARDS = {
-    marketplace: { type: "markt", name: "Marktkarte", cost: { eisen: 3 } },
+    marketplace: { type: "markt", name: "Marktkarte", cost: { eisen: 2, schafe: 1, kohle: 1 } },
     castle: { type: "burg", name: "Burgkarte", cost: { eisen: 3, schafe: 2, kohle: 2 } },
     church: { type: "kirche", name: "Kirchenkarte", cost: { eisen: 4, schafe: 3, kohle: 3 } },
   };
@@ -249,12 +250,30 @@
   };
   const BANK_PAY = { holz: 2, stein: 2, eisen: 2, weizen: 2, schafe: 2 };
   const fxOn = (st, key, who) => st.fx?.[key]?.[who] === st.turnNo;
-  // Zufällige Karte der Sorte; was man schon hat, wird nach Möglichkeit neu gezogen
+  // Klassisch (Regelwerk): feste Kartensätze je Gebäude, jede Karte nur einmal pro Spieler,
+  // Pest/Impfung/Arzt sind Siegkarten, Räuber nimmt eine Ressource
+  const CLASSIC_POOL = {
+    markt: ["pest", "raeuber", "sabotage", "ernte"],
+    burg: ["waffenruhe", "arzt", "eilmarsch", "baenker"],
+    kirche: ["bauarbeiter", "hinterhalt", "schild", "brand", "verraeter", "impfung"],
+  };
+  const WIN_CARDS = ["pest", "impfung", "arzt"];
+  const CLASSIC_FX = {
+    pest: { aim: "passive", text: "Siegkarte: Wer Pest, Impfung und Arzt zusammen hat, gewinnt sofort." },
+    impfung: { aim: "passive", text: "Siegkarte: Wer Pest, Impfung und Arzt zusammen hat, gewinnt sofort." },
+    arzt: { aim: "passive", text: "Siegkarte: Wer Pest, Impfung und Arzt zusammen hat, gewinnt sofort." },
+    raeuber: { aim: "player", text: "Nimm einem Gegner eine zufällige Ressource." },
+    eilmarsch: { text: "Eine eigene Einheit darf in diesem Zug zweimal ziehen." },
+  };
+  const eff = (st, k) => { const e = EFFECTS[k]; return e && !isSimon(st) && CLASSIC_FX[k] ? { ...e, ...CLASSIC_FX[k] } : e; };
+  const resCount = (st, x) => RES.reduce((n, r) => n + (st.inv?.[x]?.[r] || 0), 0);
+  // Zufällige Karte der Sorte. Klassisch gibt es jede Karte nur einmal pro Spieler (null = alle schon da)
   function drawCard(st, who, tier) {
-    const pool = Object.keys(EFFECTS).filter((k) => EFFECTS[k].tier === tier);
+    const classic = !isSimon(st);
+    const pool = classic ? CLASSIC_POOL[tier] : Object.keys(EFFECTS).filter((k) => EFFECTS[k].tier === tier);
     const fresh = pool.filter((k) => !st.cards[who].some((c) => c.kind === k));
-    const from = fresh.length ? fresh : pool;
-    return from[Math.floor(Math.random() * from.length)];
+    const from = fresh.length ? fresh : classic ? [] : pool;
+    return from.length ? from[Math.floor(Math.random() * from.length)] : null;
   }
   const costText = (cost) => Object.entries(cost).map(([r, n]) => `${n} ${RES_NAME[r]}`).join(" · ");
 
@@ -516,7 +535,7 @@
   }
   // Kanone/Außenposten: alle Gegner in Reichweite (schießt über Mauern hinweg, bei Nebel nur sichtbare)
   function shotTargets(board, st, p) {
-    const w = SHOOT[p.kind];
+    const w = shootOf(st, p.kind);
     if (!w || st.fx?.truce || (!isLive(st) && st.turn !== p.owner) || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
     const area = within(board, board.cell(p.col, p.row), w.range);
     return st.pieces.filter((t) => t.owner !== p.owner && area.has(`${t.col},${t.row}`) && isVisibleTo(board, st, p.owner, t.col, t.row));
@@ -534,6 +553,7 @@
 
   function buildable(st, who, kind) {
     const b = BUILDINGS[kind];
+    if (kind === "wall" && !isSimon(st)) return "Mauern gibt es im klassischen Spiel nicht.";
     if (ageOf(st, who) < b.age) return `Erst im ${AGES[b.age]}. ${needAge(b.age)}`;
     if (b.once && st.pieces.some((p) => p.owner === who && p.kind === kind)) return `Du hast schon ${kind === "marketplace" ? "einen" : kind === "city" ? "eine" : "ein"} ${LABEL[kind]}.`;
     return null;
@@ -562,13 +582,15 @@
   }
   // Kann die Karte gerade eingesetzt werden? (Grund oder null)
   function playLock(board, st, who, card) {
-    const e = EFFECTS[card.kind];
+    const e = eff(st, card.kind);
     if (!e) return "Unbekannte Karte.";
-    if (e.aim === "passive") return "Wirkt von selbst, sobald jemand die Pest gegen dich spielt.";
+    if (e.aim === "passive") return isSimon(st) ? "Wirkt von selbst, sobald jemand die Pest gegen dich spielt." : "Siegkarte – wer Pest, Impfung und Arzt zusammen hat, gewinnt sofort.";
+    if (!isSimon(st) && st.cardTurn === st.turnNo) return "In einem Zug darf nur eine Karte gespielt werden.";
     const age = BUILDINGS[CARD_FROM[card.type]].age;
     if (ageOf(st, who) < age) return `Wirkt erst wieder mit ${NEED[age]}.`;
     if (card.kind === "baenker" && !st.pieces.some((p) => p.owner === who && p.kind === "bank" && works(st, p))) return "Dafür brauchst du eine Bank.";
-    if (card.kind === "raeuber" && !st.order.some((x) => x !== who && st.cards[x]?.length)) return "Kein Gegner hat Karten.";
+    if (card.kind === "raeuber" && !isSimon(st) && !st.order.some((x) => x !== who && resCount(st, x))) return "Kein Gegner hat Ressourcen.";
+    if (card.kind === "raeuber" && isSimon(st) && !st.order.some((x) => x !== who && st.cards[x]?.length)) return "Kein Gegner hat Karten.";
     if (card.kind === "sabotage" && !st.order.some((x) => x !== who)) return "Kein Gegner im Spiel.";
     if (["own", "ambush", "enemyBuilding", "enemyUnit", "cell"].includes(e.aim) && !cardTargets(board, st, who, card.kind).length) return "Gerade gibt es kein passendes Ziel.";
     return null;
@@ -609,6 +631,7 @@
     st.desert ??= [];
     st.regrow ??= {};
     st.turnNo ??= 1;
+    st.winner ??= null;
     st.stuck ??= null;
     st.cards ??= {};
     if (st.fog) st.fogData ??= {};
@@ -926,10 +949,22 @@
   //   { a: "play", card, target?, unit?, player?, col?, row? }  Karte einsetzen (keine Aktion)
   //   { a: "order", id, col, row | cancel }  Automatik-Auftrag (keine Aktion)
   //   { a: "end" }                          Zug beenden
+  // Klassisch: Pest + Impfung + Arzt gewinnen sofort; ebenso, wer als Einziger noch Truppen oder Gebäude hat
+  function checkWin(st) {
+    if (isSimon(st) || st.winner || st.order.length < 2) return;
+    const nm = (x) => st.names?.[x] || x;
+    for (const x of st.order) if (WIN_CARDS.every((k) => st.cards[x]?.some((c) => c.kind === k))) {
+      st.winner = x; return news(st, `${nm(x)} hat Pest, Impfung und Arzt und gewinnt das Spiel!`);
+    }
+    const alive = st.order.filter((x) => st.pieces.some((p) => p.owner === x && p.kind !== "villager"));
+    if (alive.length === 1) { st.winner = alive[0]; news(st, `${nm(alive[0])} gewinnt – die Gegner haben nichts mehr.`); }
+  }
   function applyMove(board, st, who, m) {
     if (m.a === "order") return setOrder(board, st, who, m);
+    if (st.winner) return "Das Spiel ist vorbei.";
     const err = applyMoveInner(board, st, who, m);
     if (!err) {
+      checkWin(st);
       // Selbst gesteuert: der Auftrag dieser Figur ist erledigt
       if (!m.auto && m.id && ["walk", "path", "collect", "attack"].includes(m.a)) delete st.orders?.[m.id];
       updateFog(board, st);
@@ -959,7 +994,7 @@
       spend(board, st, inv, u.cost);
       const id = `${m.unit}-${who}-${st.nextId++}`;
       st.pieces.push({ id, kind: m.unit, owner: who, col: m.col, row: m.row });
-      st.used.push(id); // der Neue ist erst im nächsten Zug dran
+      if (isSimon(st)) st.used.push(id); // Simon: der Neue ist erst im nächsten Zug dran (klassisch darf er sofort laufen)
       return null;
     }
 
@@ -970,8 +1005,10 @@
       if (lock) return lock;
       const c = CARDS[b.kind];
       if (!canAfford(inv, c.cost)) return `Dafür brauchst du ${costText(c.cost)}.`;
+      const kind = drawCard(st, who, c.type);
+      if (!kind) return "Du hast schon alle Karten dieser Sorte.";
       spend(board, st, inv, c.cost);
-      st.cards[who].push({ id: `card-${st.nextId++}`, type: c.type, kind: drawCard(st, who, c.type) });
+      st.cards[who].push({ id: `card-${st.nextId++}`, type: c.type, kind });
       return null;
     }
 
@@ -980,7 +1017,7 @@
       if (!card) return "Diese Karte hast du nicht.";
       const lock = playLock(board, st, who, card);
       if (lock) return lock;
-      const e = EFFECTS[card.kind], nm = (x) => st.names?.[x] || x;
+      const e = eff(st, card.kind), nm = (x) => st.names?.[x] || x;
       const pick = (list, id) => list.find((x) => x.id === id);
       let msg = `${nm(who)} spielt ${e.name}`;
       switch (card.kind) {
@@ -1008,6 +1045,14 @@
         }
         case "raeuber": {
           const v = m.player;
+          if (!isSimon(st)) {
+            if (!v || v === who || !resCount(st, v)) return "Wähle einen Gegner mit Ressourcen.";
+            const bag = RES.flatMap((r) => Array(st.inv[v][r] || 0).fill(r));
+            const r = bag[Math.floor(Math.random() * bag.length)];
+            st.inv[v][r]--; inv[r] = (inv[r] || 0) + 1;
+            msg += ` und nimmt ${nm(v)} 1 ${RES_NAME[r]} weg`;
+            break;
+          }
           if (!v || v === who || !st.cards[v]?.length) return "Wähle einen Gegner mit Karten.";
           const [c] = st.cards[v].splice(Math.floor(Math.random() * st.cards[v].length), 1);
           st.cards[who].push(c);
@@ -1066,6 +1111,7 @@
         default: return "Diese Karte kann man nicht einsetzen.";
       }
       st.cards[who] = st.cards[who].filter((c) => c.id !== card.id);
+      st.cardTurn = st.turnNo;
       news(st, /[.!]$/.test(msg) ? msg : msg + ".");
       return null;
     }
@@ -1089,7 +1135,7 @@
       if (isBuilding(b) && !works(st, b)) return `${needAge(BUILDINGS[b.kind].age)} Bis dahin schießt er nicht.`;
       if (st.used.includes(b.id) || st.moved.includes(b.id)) return `${LABEL[b.kind]} war in diesem Zug schon dran.`;
       const t = shotTargets(board, st, b).find((x) => x.id === m.target);
-      if (!t) return `Kein Gegner in Reichweite (${SHOOT[b.kind].range} Felder).`;
+      if (!t) return `Kein Gegner in Reichweite (${shootOf(st, b.kind).range} Felder).`;
       if (isLive(st)) { if ((b.cd || 0) > Date.now()) return "Noch einen Moment …"; b.cd = Date.now() + LIVE_STEP * 3; }
       hit(st, b, t, SHOOT[b.kind].dmg);
       if (st.actions <= 0) startTurn(st, nextTurn(st, who));
@@ -1454,7 +1500,7 @@
         }
         const n = Math.max(0, st.actions);
         const pips = `<div class="lg-pips">${Array.from({ length: Math.max(maxActions(st, st.turn), n) }, (_, i) => `<i${i < n ? " class=\"on\"" : ""}></i>`).join("")}</div>`;
-        const head = isLive(st) ? "Live – alle gleichzeitig" : !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
+        const head = st.winner ? `${esc(nameOf(st.winner))} hat gewonnen!` : isLive(st) ? "Live – alle gleichzeitig" : !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
         const rows = st.order.map((e) => {
           const s = slotOf(e);
           const now = e === st.turn;
@@ -1481,7 +1527,7 @@
         const ok = (cost, lock) => mine && !lock && canAfford(inv, cost);
         // Einmal-Gebäude verschwinden, solange eins steht
         const btns = Object.entries(BUILDINGS)
-          .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)))
+          .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)) && (k !== "wall" || isSimon(st)))
           .map(([k]) => button(`lg-build ${k}`, BUILD_LABEL[k], costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv));
         const cards = st.cards?.[me] || [];
         // Karten nach Sorte; wirken nur, solange das Zeitalter des Gebäudes erreicht ist
@@ -1489,7 +1535,7 @@
         const cardOff = (c) => myAge < BUILDINGS[CARD_FROM[c.type] || "marketplace"].age;
         const others = st.order.filter((e) => e !== me);
         const cardRow = (c) => {
-          const e = EFFECTS[c.kind] || { name: CARDS[CARD_FROM[c.type]].name, text: "" };
+          const e = eff(st, c.kind) || { name: CARDS[CARD_FROM[c.type]].name, text: "" };
           const lock = st.players[me] ? playLock(board, st, me, c) : "";
           const open = cardSel === c.id;
           let body = "";
@@ -1497,8 +1543,8 @@
             const act = !mine ? `<p class="lg-tip">Einsetzen kannst du, wenn du am Zug bist.</p>`
               : lock ? `<p class="lg-tip">${icon("lock")} ${esc(lock)}</p>`
               : e.aim === "player" ? `<div class="lg-card-pls">${others.map((o) => {
-                  const n = st.cards[o]?.length || 0, off = c.kind === "raeuber" && !n;
-                  return `<button class="lg-btn lg-play-pl" data-pl="${esc(o)}" style="--c:${slotOf(o).color}" ${off ? "disabled" : ""}>${esc(nameOf(o))}${c.kind === "raeuber" ? ` <small>(${n} Karten)</small>` : ""}</button>`;
+                  const n = c.kind === "raeuber" && !isSimon(st) ? resCount(st, o) : st.cards[o]?.length || 0, off = c.kind === "raeuber" && !n;
+                  return `<button class="lg-btn lg-play-pl" data-pl="${esc(o)}" style="--c:${slotOf(o).color}" ${off ? "disabled" : ""}>${esc(nameOf(o))}${c.kind === "raeuber" ? ` <small>(${n} ${isSimon(st) ? "Karten" : "Ressourcen"})</small>` : ""}</button>`;
                 }).join("")}</div>`
               : `<button class="lg-btn lg-play${playing?.card === c.id ? " lg-on" : ""}">${playing?.card === c.id ? "Abbrechen" : "Einsetzen"}</button>`;
             body = `<div class="lg-card-body"><p>${esc(e.text)}</p>${act}</div>`;
