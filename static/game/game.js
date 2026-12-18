@@ -1188,7 +1188,11 @@
       const menu = document.createElement("div");
       menu.className = "lg-menu";
       menu.hidden = true;
-      stage.append(info, menu);
+      const banner = document.createElement("div");
+      banner.className = "lg-banner";
+      banner.hidden = true;
+      let bannerKey = "", bannerTimer = 0;
+      stage.append(info, menu, banner);
       side.append(turnBar, hud);
       // „Spiel beenden“ / „Verlassen“ aus der oberen Leiste ins Seitenmenü, erst aufklappen
       const gameMenu = document.createElement("details");
@@ -1383,6 +1387,22 @@
 
         const slot = st.turn ? slotOf(st.turn) : null;
         turnBar.classList.toggle("lg-mine", mine);
+        {
+          // Banner: fremder Zug dauerhaft groß, eigener Zug nur kurz
+          const key = `${st.turn}|${st.turnNo}`;
+          if (!st.turn || !st.players[st.turn]) { banner.hidden = true; bannerKey = ""; }
+          else if (key !== bannerKey || !mine) {
+            const isNew = key !== bannerKey;
+            bannerKey = key;
+            clearTimeout(bannerTimer);
+            banner.style.setProperty("--c", slot ? slot.color : "#999");
+            banner.className = "lg-banner " + (mine ? "lg-banner-me" : "lg-banner-other");
+            banner.textContent = mine ? "Du bist dran" : `${nameOf(st.turn)} ist dran`;
+            banner.hidden = false;
+            if (mine) bannerTimer = setTimeout(() => { banner.hidden = true; }, 1800);
+            else if (isNew) banner.style.animation = "none", void banner.offsetWidth, banner.style.animation = "";
+          }
+        }
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
         // Glas-Design: Akzente in der eigenen Spielerfarbe
         const myCol = st.players[me] ? slotOf(me).color : null;
