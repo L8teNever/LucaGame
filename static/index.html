@@ -83,6 +83,25 @@
             <p class="empty" id="invited-empty">Noch niemand eingeladen.<br>Klick links bei einem Spieler auf <b>Einladen</b>.</p>
           </div>
         </div>
+        <div class="panel simon-opts hidden" id="simon-opts">
+          <div class="panel-title">Simon-Einstellungen</div>
+          <div class="opt-list">
+            <label class="opt-row">
+              <input type="checkbox" id="opt-fog" checked>
+              <span>
+                <b>Nebel des Krieges</b>
+                <small>Die Karte startet verdeckt und wird erst von deinen Figuren aufgedeckt. Was Gegner im Nebel ändern, siehst du erst wieder, wenn jemand von dir in der Nähe ist.</small>
+              </span>
+            </label>
+            <label class="opt-row">
+              <input type="checkbox" id="opt-3d" checked>
+              <span>
+                <b>3D-Ansicht (Age of Empires)</b>
+                <small>Liegende 3D-Karte mit aufrechten Gebäuden, Wäldern, Bergen und Minimap (im Spiel jederzeit umschaltbar).</small>
+              </span>
+            </label>
+          </div>
+        </div>
         <p class="hint" id="lobby-hint"></p>
       </section>
 
@@ -121,6 +140,7 @@
   </dialog>
 
   <script src="/icons.js?v=__V__"></script>
+  <script src="/game/art3d.js?v=__V__"></script>
   <script src="/game/board.js?v=__V__"></script>
   <script src="/game/game.js?v=__V__"></script>
   <script src="/app.js?v=__V__"></script>

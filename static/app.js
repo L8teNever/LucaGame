@@ -241,6 +241,14 @@
       const mode = $("mode-sel");
       mode.classList.toggle("hidden", !host);
       try { mode.value = localStorage.getItem("lg-mode") === "simon" ? "simon" : "classic"; } catch {}
+      const opts = $("simon-opts");
+      if (opts) {
+        opts.classList.toggle("hidden", !host || mode.value !== "simon");
+        try {
+          $("opt-fog").checked = localStorage.getItem("lg-simon-fog") !== "0";
+          $("opt-3d").checked = localStorage.getItem("lg-simon-3d") !== "0";
+        } catch {}
+      }
       const hostName = l.members.find((u) => u.email === l.host)?.name || "der Host";
       $("lobby-hint").textContent = host
         ? enough ? "Alle da? Dann los!" : `Mindestens ${state.minPlayers} Spieler nötig – lade jemanden ein.`
@@ -362,8 +370,13 @@
   });
 
   $("start-btn").onclick = () => send({ type: "start_game" });
-  // Spielmodus merkt sich der Host lokal; das Spiel übernimmt ihn beim Start eines neuen Spiels
-  $("mode-sel").onchange = (e) => { try { localStorage.setItem("lg-mode", e.target.value); } catch {} };
+  // Spielmodus & Simon-Einstellungen merkt sich der Host lokal; das Spiel übernimmt sie beim Start
+  $("mode-sel").onchange = (e) => {
+    try { localStorage.setItem("lg-mode", e.target.value); } catch {}
+    $("simon-opts")?.classList.toggle("hidden", e.target.value !== "simon");
+  };
+  if ($("opt-fog")) $("opt-fog").onchange = (e) => { try { localStorage.setItem("lg-simon-fog", e.target.checked ? "1" : "0"); } catch {} };
+  if ($("opt-3d")) $("opt-3d").onchange = (e) => { try { localStorage.setItem("lg-simon-3d", e.target.checked ? "1" : "0"); } catch {} };
   // Im Spiel ist die Spielerliste eingeklappt; der Knopf oben links klappt sie auf
   const toggleSide = () => $("app").classList.toggle("side-open");
   $("side-btn").onclick = toggleSide;

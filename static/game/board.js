@@ -74,7 +74,7 @@
   // der Mitte liegen gleich weit von Spieler 1 und 2 (und von 3 und 4) entfernt.
   // Rohstoff, Anzahl Felder, Abstand Basis -> Mitte der Gruppe (in Feldern)
   const SIMON_KIT = [
-    ["holz", 6, 6], ["weizen", 8, 7], ["lehm", 5, 9], ["schafe", 6, 10], ["stein", 5, 12],
+    ["holz", 6, 4.5], ["weizen", 8, 6.5], ["lehm", 5, 9], ["schafe", 6, 10], ["stein", 5, 12],
     ["holz", 7, 14], ["weizen", 10, 16], ["eisen", 5, 18], ["schafe", 5, 19], ["kohle", 4, 20],
     ["stein", 6, 22], ["lehm", 5, 23], ["holz", 6, 25], ["weizen", 7, 26],
   ];
@@ -109,9 +109,33 @@
     const starts = [nearest(X0 - dx, Y0), nearest(X0 + dx, Y0), nearest(X0, Y0 - dy), nearest(X0, Y0 + dy)];
     const sp = starts.map((s) => px(...s));
 
+    // Deko: See in der Mitte, Flüsse schlängeln sich von dort schräg zur Küste
+    const lakes = [[X0, Y0, 2.6 * H, 1.9 * H]];
+    const rivers = [];
+    for (const base of [-0.65, 0.62, Math.PI - 0.6, Math.PI + 0.66]) {
+      const ph = rnd() * 6, ph2 = rnd() * 6;
+      let x = X0 + Math.cos(base) * 2.2 * H, y = Y0 + Math.sin(base) * 1.6 * H;
+      const pts = [[x, y]];
+      for (let s = 0; s < 400; s++) {
+        const h = base + 0.45 * Math.sin(s * 0.11 + ph) + 0.25 * Math.sin(s * 0.29 + ph2);
+        x += Math.cos(h) * 0.5 * H; y += Math.sin(h) * 0.5 * H;
+        pts.push([x, y]);
+        if (!inside(x, y, -0.01)) break;
+      }
+      rivers.push(pts);
+    }
+
+    // Felder unter Fluss und See bleiben frei von Rohstoffen (Deko soll nichts verdecken)
+    const wet = new Set();
+    for (const [c, r] of all) {
+      const [x, y] = px(c, r);
+      const inLake = lakes.some(([lx, ly, rx, ry]) => ((x - lx) / (rx + R)) ** 2 + ((y - ly) / (ry + R)) ** 2 <= 1);
+      if (inLake || rivers.some((pts) => pts.some(([qx, qy]) => Math.hypot(qx - x, qy - y) < R * 1.4))) wet.add(key(c, r));
+    }
+
     const used = new Map();
     const near = (c, r) => nb(c, r).some(([a, b]) => used.has(key(a, b)));
-    const free = (c, r) => !used.has(key(c, r)) && !near(c, r) && sp.every(([x, y]) => Math.hypot(px(c, r)[0] - x, px(c, r)[1] - y) > 4 * H);
+    const free = (c, r) => !wet.has(key(c, r)) && !used.has(key(c, r)) && !near(c, r) && sp.every(([x, y]) => Math.hypot(px(c, r)[0] - x, px(c, r)[1] - y) > 2.5 * H);
     // Runde Gruppe um (x, y): die n nächsten freien Felder, nur wenn sie kompakt bleibt
     function blob(type, n, x, y) {
       if (!inside(x, y, (2.5 * H) / B)) return false;
@@ -138,24 +162,13 @@
       }
     }
 
-    // Deko: See in der Mitte, Flüsse schlängeln sich von dort schräg zur Küste
-    const lakes = [[X0, Y0, 2.6 * H, 1.9 * H]];
-    const rivers = [];
-    for (const base of [-0.65, 0.62, Math.PI - 0.6, Math.PI + 0.66]) {
-      const ph = rnd() * 6, ph2 = rnd() * 6;
-      let x = X0 + Math.cos(base) * 2.2 * H, y = Y0 + Math.sin(base) * 1.6 * H;
-      const pts = [[x, y]];
-      for (let s = 0; s < 400; s++) {
-        const h = base + 0.45 * Math.sin(s * 0.11 + ph) + 0.25 * Math.sin(s * 0.29 + ph2);
-        x += Math.cos(h) * 0.5 * H; y += Math.sin(h) * 0.5 * H;
-        pts.push([x, y]);
-        if (!inside(x, y, -0.01)) break;
-      }
-      rivers.push(pts);
-    }
-
+    const coast = Array.from({ length: 160 }, (_, i) => {
+      const a = (i / 160) * Math.PI * 2;
+      const e = edge(a);
+      return [X0 + Math.cos(a) * (e * A + R * 1.15), Y0 + Math.sin(a) * (e * B + R * 1.15)];
+    });
     const tiles = [...used].map(([k, type]) => { const [col, row] = k.split(",").map(Number); return { col, row, type }; });
-    return { id: "simon", cols: C, rows: Rw, on, tiles, red: [], marks: starts, starts, deco: { rivers, lakes } };
+    return { id: "simon", cols: C, rows: Rw, on, tiles, red: [], marks: starts, starts, deco: { rivers, lakes, coast, wet } };
   }
 
   // Alle Felder des Rasters als Objekte, Schlüssel "col,row"
@@ -198,10 +211,11 @@
   }
 
   // ---------- Zeichnen ----------
-  const hexPoints = (cx, cy, r) =>
+  const ISO_TILT = 0.58; // Age-of-Empires-Kamerawinkel (schräg liegende 3D-Karte)
+  const hexPoints = (cx, cy, r, t = 1) =>
     Array.from({ length: 6 }, (_, i) => {
       const a = (Math.PI / 3) * i;
-      return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+      return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * t * Math.sin(a)).toFixed(2)}`;
     }).join(" ");
 
   const UNIT_HEX = hexPoints(0, 0, 1);
@@ -290,122 +304,237 @@
     </g>`;
   }
 
-  function defs() {
+  function defs(mapId, iso) {
+    const a3 = mapId === "simon" && window.LucaArt3D ? window.LucaArt3D : null; // 3D-Grafik nur im Simon-Modus
+    const tileArt = a3 ? a3.tiles : TILE_ART;
+    const t = iso ? ISO_TILT : 1;
+    const isoHex = hexPoints(0, 0, 1, t);
     let d = `<clipPath id="lg-hex"><polygon points="${UNIT_HEX}"/></clipPath>
+      ${iso ? `<clipPath id="lg-hex-iso"><polygon points="${isoHex}"/></clipPath>` : ""}
       <radialGradient id="lg-shine" cx="35%" cy="25%" r="80%">
         <stop offset="0" stop-color="#fff" stop-opacity=".25"/>
         <stop offset=".6" stop-color="#fff" stop-opacity="0"/>
         <stop offset="1" stop-color="#000" stop-opacity=".2"/>
-      </radialGradient>`;
-    for (const [name, t] of Object.entries(TILE_ART)) {
+      </radialGradient>${a3 ? a3.defs : ""}`;
+    for (const [name, tile] of Object.entries(tileArt)) {
+      // 1:1-Kachel (für Klassisch, 2D-Ansicht und Rohstoff-Icons im Seitenpanel)
       d += `<g id="lg-tile-${name}">
           <polygon points="${UNIT_HEX}" transform="translate(.06 .1)" fill="#000" opacity=".25"/>
           <g clip-path="url(#lg-hex)">
-            <polygon points="${UNIT_HEX}" fill="${t.base}"/>
-            ${t.art}
+            <polygon points="${UNIT_HEX}" fill="${tile.base}"/>
+            ${tile.art}
             <polygon points="${UNIT_HEX}" fill="url(#lg-shine)"/>
           </g>
-          <polygon points="${UNIT_HEX}" fill="none" stroke="${t.edge}" stroke-width=".09"/>
+          <polygon points="${UNIT_HEX}" fill="none" stroke="${tile.edge}" stroke-width=".09"/>
         </g>`;
+      // Schräg liegende 3D-Kachel (Boden) + aufrechte 3D-Objekte (Bäume, Berge, Schafe …)
+      if (iso && a3) {
+        d += `<g id="lg-iso-ground-${name}">
+            <polygon points="${isoHex}" transform="translate(.04 .14)" fill="#000" opacity=".22"/>
+            <polygon points="${isoHex}" transform="translate(0 .09)" fill="${tile.rim || tile.edge}"/>
+            <g clip-path="url(#lg-hex-iso)">
+              <polygon points="${isoHex}" fill="${tile.base}"/>
+              <g transform="scale(1 ${t})">${tile.ground || tile.art}</g>
+              <polygon points="${isoHex}" fill="url(#lg-shine)"/>
+            </g>
+            <polygon points="${isoHex}" fill="none" stroke="${tile.edge}" stroke-width=".065"/>
+          </g>
+          <g id="lg-iso-prop-${name}">${tile.prop || ""}</g>`;
+      }
     }
     return `<defs>${d}</defs>`;
   }
 
-  function boardSvg(m) {
+  // Ausmaße inkl. Rand (mit optionaler vertikaler Neigung t)
+  const PAD = R * 0.8;
+  const boundsOf = (m, t = 1) => ({
+    x: -R - PAD,
+    y: (-H / 2 - PAD) * t - (t < 1 ? R * 1.4 : 0),
+    w: (m.cols - 1) * 1.5 * R + 2 * R + 2 * PAD,
+    h: (m.rows * H + H / 2 + 2 * PAD) * t + (t < 1 ? R * 2.4 : 0),
+  });
+
+  function boardSvg(m, iso) {
+    const t = iso ? ISO_TILT : 1;
+    const isSimonMap = m.id === "simon";
+    const useIso3d = iso && isSimonMap && !!window.LucaArt3D;
+    const pos = (c, r) => { const [x, y] = center(c, r); return [x, y * t]; };
+
     // Leeres Raster als ein einziger Pfad (schnell, auch bei vielen Feldern)
     let grid = "";
     for (let c = 0; c < m.cols; c++)
-      for (let r = 0; r < m.rows; r++) if (!m.on || m.on(c, r)) grid += `M${hexPoints(...center(c, r), R)}Z`;
+      for (let r = 0; r < m.rows; r++) if (!m.on || m.on(c, r)) grid += `M${hexPoints(...pos(c, r), R, t)}Z`;
 
     const solid = (list, fill, stroke) =>
-      list.map(([c, r]) => `<polygon points="${hexPoints(...center(c, r), R)}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke"/>`).join("");
+      list.map(([c, r]) => `<polygon points="${hexPoints(...pos(c, r), R, t)}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke"/>`).join("");
 
     const tileEls = m.tiles
       .map(({ col, row, type }) => {
-        const [x, y] = center(col, row);
-        return `<use class="lg-tile" data-key="${col},${row}" href="#lg-tile-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${R * 0.93})"><title>${NAMES[type]}</title></use>`;
+        const [x, y] = pos(col, row);
+        const href = useIso3d ? `#lg-iso-ground-${type}` : `#lg-tile-${type}`;
+        const sc = useIso3d ? R * 0.96 : R * 0.93;
+        return `<use class="lg-tile" data-key="${col},${row}" href="${href}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${sc.toFixed(2)})"><title>${NAMES[type]}</title></use>`;
       })
       .join("");
 
-    // Deko (nur Simon): Meer rund um die Insel, See und Flüsse unter den Rohstoffen
-    let sea = "", water = "";
+    // Aufrechte 3D-Objekte der Rohstoff-Felder (nach Y sortiert für echte Tiefenwirkung)
+    const propEls = useIso3d
+      ? [...m.tiles]
+          .map((tile) => ({ ...tile, p: pos(tile.col, tile.row) }))
+          .sort((a, b) => a.p[1] - b.p[1])
+          .map(({ col, row, type, p: [x, y] }) =>
+            `<use class="lg-tile-prop" data-key="${col},${row}" data-y="${y.toFixed(2)}" href="#lg-iso-prop-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(R * 0.96).toFixed(2)})" pointer-events="none"><title>${NAMES[type]}</title></use>`)
+          .join("")
+      : "";
+
+    // Deko (nur Simon): tiefes Meer, 3D-Inselklippe mit Strand und Wiese, See und Flüsse
+    let sea = "", island = "", water = "";
     if (m.on) {
-      const b = boundsOf(m);
-      sea = `<rect x="${b.x - 4000}" y="${b.y - 4000}" width="${b.w + 8000}" height="${b.h + 8000}" fill="#cfe6f5"/>`;
+      const b = boundsOf(m, t);
+      sea = `<rect x="${b.x - 4500}" y="${b.y - 4500}" width="${b.w + 9000}" height="${b.h + 9000}" fill="${isSimonMap && window.LucaArt3D ? "url(#lg3d-sea)" : "#cfe6f5"}"/>`;
+    }
+    if (m.deco?.coast && isSimonMap) {
+      const pts = m.deco.coast.map(([x, y]) => `${x.toFixed(1)},${(y * t).toFixed(1)}`).join(" ");
+      const cliffD = iso ? 16 : 5;
+      const shoreD = iso ? 8 : 3;
+      island = `<g class="lg-island" pointer-events="none">
+        <polygon points="${pts}" fill="none" stroke="#4ba6cf" stroke-width="${iso ? 46 : 36}" stroke-linejoin="round" opacity=".38"/>
+        <polygon points="${pts}" fill="none" stroke="#bfe8fa" stroke-width="${iso ? 16 : 12}" stroke-linejoin="round" opacity=".48"/>
+        <polygon points="${pts}" transform="translate(0 ${cliffD + 6})" fill="#10293d" opacity=".42"/>
+        <polygon points="${pts}" transform="translate(0 ${cliffD})" fill="url(#lg3d-cliff)" stroke="#4c3d2c" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="${pts}" transform="translate(0 ${shoreD})" fill="#c9b478" stroke="#9e8a52" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="${pts}" fill="#dcc98e" stroke="#b9a164" stroke-width="5" stroke-linejoin="round"/>
+        <polygon points="${pts}" fill="url(#lg3d-meadow)" stroke="#68913a" stroke-width="1.5" stroke-linejoin="round"/>
+      </g>`;
     }
     if (m.deco) {
-      const line = (pts) => "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L");
-      const ell = (pad) => m.deco.lakes.map(([x, y, rx, ry]) => `<ellipse cx="${x}" cy="${y}" rx="${rx + pad}" ry="${ry + pad}"/>`).join("");
+      const line = (pts) => "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${(y * t).toFixed(1)}`).join("L");
+      const ell = (pad) => m.deco.lakes.map(([x, y, rx, ry]) => `<ellipse cx="${x.toFixed(1)}" cy="${(y * t).toFixed(1)}" rx="${(rx + pad).toFixed(1)}" ry="${((ry + pad) * t).toFixed(1)}"/>`).join("");
       const riv = m.deco.rivers.map(line).join("");
+      const bankShift = iso ? -2.8 : -1.5;
       water = `<g class="lg-deco" pointer-events="none">
-        <g fill="#8cc7ec">${ell(R * 0.25)}</g>
-        <path d="${riv}" fill="none" stroke="#8cc7ec" stroke-width="${R * 0.8}" stroke-linecap="round" stroke-linejoin="round"/>
-        <g fill="#b9e0f8">${ell(0)}</g>
-        <path d="${riv}" fill="none" stroke="#b9e0f8" stroke-width="${R * 0.45}" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="translate(0 ${bankShift})" opacity=".55">
+          <g fill="#3f6224">${ell(R * 0.34)}</g>
+          <path d="${riv}" fill="none" stroke="#3f6224" stroke-width="${R * 0.92}" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g fill="#3689bd">${ell(R * 0.24)}</g>
+        <path d="${riv}" fill="none" stroke="#3689bd" stroke-width="${R * 0.78}" stroke-linecap="round" stroke-linejoin="round"/>
+        <g fill="#6dc2ec">${ell(-R * 0.04)}</g>
+        <path d="${riv}" fill="none" stroke="#6dc2ec" stroke-width="${R * 0.44}" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${riv}" fill="none" stroke="#c3ecff" stroke-width="${R * 0.14}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
       </g>`;
     }
 
-    return `${defs()}
+    const gridFill = isSimonMap ? "rgba(255,255,255,.02)" : "#fff";
+    const gridStroke = isSimonMap ? "rgba(26,52,12,.22)" : "#c9cdd3";
+    const markFill = isSimonMap ? "#c8ba8e" : "#cfd6de";
+    const markStroke = isSimonMap ? "#9a8c62" : "#b3bcc7";
+
+    return `${defs(m.id, iso)}
       ${sea}
-      <path d="${grid}" fill="#fff" stroke="#c9cdd3" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      ${island}
+      <path d="${grid}" fill="${gridFill}" stroke="${gridStroke}" stroke-width="1" vector-effect="non-scaling-stroke"/>
       ${water}
-      ${solid(m.marks, "#cfd6de", "#b3bcc7")}
+      ${solid(m.marks, markFill, markStroke)}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
       <g class="lg-layer-tiles">${tileEls}</g>
       <g class="lg-layer-highlight"></g>
-      <g class="lg-layer-pieces"></g>
-      <polygon class="lg-hover" points="${hexPoints(0, 0, R)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
-      <polygon class="lg-selected" points="${hexPoints(0, 0, R)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      <polygon class="lg-hover" points="${hexPoints(0, 0, R, t)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      <polygon class="lg-selected" points="${hexPoints(0, 0, R, t)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
+      <g class="lg-layer-fog">
+        <path class="lg-fog-shroud" pointer-events="none"/>
+        <path class="lg-fog-unseen" pointer-events="none"/>
+      </g>
+      <g class="lg-layer-pieces">${propEls}</g>
       <g class="lg-layer-overlay"></g>`;
   }
 
-  // Ausmaße inkl. Rand
-  const PAD = R * 0.8;
-  const boundsOf = (m) => ({
-    x: -R - PAD,
-    y: -H / 2 - PAD,
-    w: (m.cols - 1) * 1.5 * R + 2 * R + 2 * PAD,
-    h: m.rows * H + H / 2 + 2 * PAD,
-  });
+  // Farben der Rohstoffe auf der Minimap
+  const MINI_COL = {
+    weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64",
+    lehm: "#c46d3d", stein: "#9aa0a6", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84",
+  };
 
   // ---------- Ansicht + Zoom ----------
-  // mapId: "classic" (25×25 mit Markt) oder "simon" (ovale Insel, Rohstoffe in Gruppen)
+  // mapId: "classic" (25×25 mit Markt) oder "simon" (große 3D-Insel, Age-of-Empires-Ansicht)
   function create(root, mapId = "classic") {
     const m = MAPS()[mapId] || CLASSIC;
-    const BOUNDS = boundsOf(m);
+    const isSimonMap = m.id === "simon";
+    let iso = false;
+    if (isSimonMap) {
+      iso = true;
+      try { if (localStorage.getItem("lg-simon-3d") === "0") iso = false; } catch {}
+    }
+    const tilt = () => (iso ? ISO_TILT : 1);
+    const pos = (col, row) => { const [x, y] = center(col, row); return [x, y * tilt()]; };
+    let BOUNDS = boundsOf(m, tilt());
+
     root.classList.add("lg-board-root");
+    if (isSimonMap) root.classList.add("lg-simon-board");
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("class", "lg-board");
-    svg.innerHTML = boardSvg(m);
     const hint = document.createElement("div");
     hint.className = "lg-zoom-hint";
     root.append(svg, hint);
 
     const cells = buildCells(m);
     const cell = (col, row) => cells.get(keyOf(col, row)) || null;
-    const $ = (sel) => svg.querySelector(sel);
-    const layers = {
-      tiles: $(".lg-layer-tiles"), highlight: $(".lg-layer-highlight"), pieces: $(".lg-layer-pieces"), overlay: $(".lg-layer-overlay"),
-    };
-    const hoverEl = $(".lg-hover"), selEl = $(".lg-selected");
-    const listeners = { click: [], hover: [], context: [] };
+    const listeners = { click: [], hover: [], context: [], view: [], home: [] };
     const emit = (type, ...a) => listeners[type].forEach((cb) => { try { cb(...a); } catch (err) { console.error(err); } });
+
+    let layers = {}, hoverEl = null, selEl = null, shroudEl = null, unseenEl = null;
+    const tileEls = new Map();
+    const propEls = new Map();
+    const hexPaths = new Map(); // key -> "M...Z" für blitzschnellen Nebel-Neuaufbau
+    const pieces = new Map();
+    let selected = null;
+    let hovered = null;
+    let lastFog = null;
+
+    function rebuildSvg() {
+      BOUNDS = boundsOf(m, tilt());
+      svg.innerHTML = boardSvg(m, iso);
+      svg.classList.toggle("lg-iso", iso);
+      const $ = (sel) => svg.querySelector(sel);
+      layers = {
+        tiles: $(".lg-layer-tiles"),
+        highlight: $(".lg-layer-highlight"),
+        pieces: $(".lg-layer-pieces"),
+        overlay: $(".lg-layer-overlay"),
+      };
+      hoverEl = $(".lg-hover");
+      selEl = $(".lg-selected");
+      shroudEl = $(".lg-fog-shroud");
+      unseenEl = $(".lg-fog-unseen");
+      tileEls.clear();
+      propEls.clear();
+      pieces.clear();
+      layers.tiles.querySelectorAll(".lg-tile").forEach((el) => tileEls.set(el.dataset.key, el));
+      layers.pieces.querySelectorAll(".lg-tile-prop").forEach((el) => propEls.set(el.dataset.key, el));
+      hexPaths.clear();
+      const t = tilt();
+      for (const c of cells.values()) {
+        hexPaths.set(c.key, `M${hexPoints(...pos(c.col, c.row), R + 0.45, t)}Z`);
+      }
+      if (selected) moveTo(selEl, selected);
+      if (hovered) moveTo(hoverEl, hovered);
+    }
+
     const moveTo = (el, c) => {
+      if (!el) return;
       if (!c) return el.setAttribute("visibility", "hidden");
-      const [x, y] = center(c.col, c.row);
+      const [x, y] = pos(c.col, c.row);
       el.setAttribute("transform", `translate(${x} ${y})`);
       el.setAttribute("visibility", "visible");
     };
 
-    const MAX_ZOOM = 6 * Math.max(1, BOUNDS.w / boundsOf(CLASSIC).w); // große Karten: weiter reinzoomen
-    const MIN_ZOOM = 0.4; // so weit rauszoomen, dass rundherum Platz ist
+    const MAX_ZOOM = 6 * Math.max(1, boundsOf(m, 1).w / boundsOf(CLASSIC, 1).w);
+    const MIN_ZOOM = 0.45;
     let W = 1, Hpx = 1, fit = 1;
     const view = { cx: BOUNDS.x + BOUNDS.w / 2, cy: BOUNDS.y + BOUNDS.h / 2, scale: 1 };
 
     function clamp() {
       view.scale = Math.min(fit * MAX_ZOOM, Math.max(fit * MIN_ZOOM, view.scale));
-      // Spielfeld bleibt immer im Bild: reingezoomt bis an den Rand,
-      // rausgezoomt frei verschiebbar, solange es ganz sichtbar ist
       for (const [k, start, size, px] of [["cx", BOUNDS.x, BOUNDS.w, W], ["cy", BOUNDS.y, BOUNDS.h, Hpx]]) {
         const half = px / view.scale / 2;
         const a = start + half, b = start + size - half;
@@ -413,21 +542,130 @@
       }
     }
 
+    // ---------- Minimap & Kamera-Leiste (nur Simon) ----------
+    let miniWrap = null, miniCanvas = null, miniCtx = null, miniOff = null, miniOffCtx = null, camBar = null, isoBtn = null;
+    const MINI_W = 192, MINI_H = 124;
+    let miniReady = false;
+    const flatBounds = boundsOf(m, 1);
+
+    function drawMiniViewport() {
+      if (!miniCtx || !miniReady) return;
+      miniCtx.clearRect(0, 0, MINI_W, MINI_H);
+      miniCtx.drawImage(miniOff, 0, 0);
+      const t = tilt();
+      const vw = W / view.scale, vh = Hpx / view.scale;
+      const x0 = view.cx - vw / 2, y0 = (view.cy - vh / 2) / t;
+      const fw = vw, fh = vh / t;
+      const sx = MINI_W / flatBounds.w, sy = MINI_H / flatBounds.h;
+      const rx = (x0 - flatBounds.x) * sx, ry = (y0 - flatBounds.y) * sy;
+      const rw = fw * sx, rh = fh * sy;
+      miniCtx.strokeStyle = "rgba(255,255,255,0.92)";
+      miniCtx.lineWidth = 1.5;
+      miniCtx.strokeRect(rx, ry, rw, rh);
+    }
+
+    function panFromMini(e) {
+      if (!miniCanvas) return;
+      const rect = miniCanvas.getBoundingClientRect();
+      const fx = flatBounds.x + ((e.clientX - rect.left) / rect.width) * flatBounds.w;
+      const fy = flatBounds.y + ((e.clientY - rect.top) / rect.height) * flatBounds.h;
+      view.cx = fx;
+      view.cy = fy * tilt();
+      apply();
+    }
+
+    let miniDrag = false;
+    if (isSimonMap) {
+      miniWrap = document.createElement("div");
+      miniWrap.className = "lg-minimap-wrap";
+      miniWrap.innerHTML = `<div class="lg-minimap-head"><span>Karte</span><button type="button" class="lg-minimap-tog" title="Minimap ein-/ausklappen">−</button></div>`;
+      miniCanvas = document.createElement("canvas");
+      miniCanvas.className = "lg-minimap";
+      miniCanvas.width = MINI_W;
+      miniCanvas.height = MINI_H;
+      miniCtx = miniCanvas.getContext("2d");
+      miniOff = document.createElement("canvas");
+      miniOff.width = MINI_W;
+      miniOff.height = MINI_H;
+      miniOffCtx = miniOff.getContext("2d");
+      miniWrap.append(miniCanvas);
+      miniWrap.querySelector(".lg-minimap-tog").onclick = () => {
+        const closed = miniWrap.classList.toggle("lg-mini-closed");
+        miniWrap.querySelector(".lg-minimap-tog").textContent = closed ? "+" : "−";
+      };
+      miniCanvas.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        miniDrag = true;
+        try { miniCanvas.setPointerCapture(e.pointerId); } catch {}
+        panFromMini(e);
+      });
+      miniCanvas.addEventListener("pointermove", (e) => {
+        if (!miniDrag) return;
+        e.stopPropagation();
+        panFromMini(e);
+      });
+      const stopMini = () => { miniDrag = false; };
+      miniCanvas.addEventListener("pointerup", stopMini);
+      miniCanvas.addEventListener("pointercancel", stopMini);
+
+      camBar = document.createElement("div");
+      camBar.className = "lg-cam-bar";
+      camBar.innerHTML = `<button type="button" class="lg-cam-btn lg-cam-iso" title="Zwischen schräger 3D-Ansicht (Age of Empires) und Draufsicht wechseln"></button>`
+        + `<button type="button" class="lg-cam-btn lg-cam-home" title="Zur eigenen Basis springen (Taste H)">Basis</button>`
+        + `<button type="button" class="lg-cam-btn lg-cam-out" title="Rauszoomen">−</button>`
+        + `<button type="button" class="lg-cam-btn lg-cam-in" title="Reinzoomen">+</button>`;
+      isoBtn = camBar.querySelector(".lg-cam-iso");
+      isoBtn.onclick = () => setIso(!iso);
+      camBar.querySelector(".lg-cam-home").onclick = () => emit("home");
+      camBar.querySelector(".lg-cam-out").onclick = () => { view.scale /= 1.35; apply(); };
+      camBar.querySelector(".lg-cam-in").onclick = () => { view.scale *= 1.35; apply(); };
+      root.append(miniWrap, camBar);
+    }
+
+    function updateCamButtons() {
+      if (!isoBtn) return;
+      isoBtn.textContent = iso ? "3D-Ansicht" : "Draufsicht";
+      isoBtn.classList.toggle("on", iso);
+    }
+
     function apply() {
       clamp();
       const vw = W / view.scale, vh = Hpx / view.scale;
       svg.setAttribute("viewBox", `${view.cx - vw / 2} ${view.cy - vh / 2} ${vw} ${vh}`);
-      hint.textContent = `${Math.round((view.scale / fit) * 100)} % · Mausrad zum Zoomen, ziehen zum Verschieben, klicken zum Auswählen`;
+      hint.textContent = isSimonMap
+        ? `${Math.round((view.scale / fit) * 100)} % · ${iso ? "3D" : "2D"} · Mausrad zoomen, ziehen/Pfeile bewegen, H = Basis`
+        : `${Math.round((view.scale / fit) * 100)} % · Mausrad zum Zoomen, ziehen zum Verschieben, klicken zum Auswählen`;
+      drawMiniViewport();
     }
 
     function resize() {
       const rect = root.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const rel = view.scale / fit;
+      const rel = fit ? view.scale / fit : 1;
       W = rect.width; Hpx = rect.height;
       fit = Math.min(W / BOUNDS.w, Hpx / BOUNDS.h);
       view.scale = fit * rel;
       apply();
+    }
+
+    function setIso(on) {
+      if (!isSimonMap) return;
+      const next = !!on;
+      if (next === iso) return;
+      const oldT = tilt();
+      iso = next;
+      try { localStorage.setItem("lg-simon-3d", iso ? "1" : "0"); } catch {}
+      const newT = tilt();
+      const rel = fit ? view.scale / fit : 1;
+      view.cy = (view.cy / oldT) * newT;
+      rebuildSvg();
+      fit = Math.min(W / BOUNDS.w, Hpx / BOUNDS.h);
+      view.scale = fit * rel;
+      updateCamButtons();
+      apply();
+      if (lastFog) applyFog(lastFog);
+      emit("view", { iso, tilt: newT });
     }
 
     function onWheel(e) {
@@ -435,7 +673,6 @@
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * Hpx : e.deltaY;
       const rect = svg.getBoundingClientRect();
       const mx = e.clientX - rect.left - W / 2, my = e.clientY - rect.top - Hpx / 2;
-      // Punkt unter der Maus bleibt beim Zoomen an seiner Stelle
       const px = view.cx + mx / view.scale, py = view.cy + my / view.scale;
       view.scale *= Math.exp(-dy * 0.0015);
       clamp();
@@ -444,16 +681,15 @@
       apply();
     }
 
-    // Bildschirm -> Welt -> Feld
+    // Bildschirm -> Welt -> flaches Sechseck-Raster (auch bei 3D-Neigung pixelgenau)
     function cellFromEvent(e) {
       const rect = svg.getBoundingClientRect();
       const x = view.cx + (e.clientX - rect.left - W / 2) / view.scale;
       const y = view.cy + (e.clientY - rect.top - Hpx / 2) / view.scale;
-      const cr = cellAt(x, y, m);
+      const cr = cellAt(x, y / tilt(), m);
       return cr ? cell(cr[0], cr[1]) : null;
     }
 
-    let hovered = null;
     function setHover(c) {
       if (c === hovered) return;
       hovered = c;
@@ -461,15 +697,13 @@
       emit("hover", c);
     }
 
-    // Linke Taste: kurz klicken = Feld anklicken, gedrückt ziehen = verschieben.
-    // Mittlere Taste: immer verschieben. Erst ab ein paar Pixeln gilt es als Ziehen.
     const DRAG_PX = 5;
     let drag = null;
     function onDown(e) {
       if (e.button !== 0 && e.button !== 1) return;
-      e.preventDefault(); // verhindert Auto-Scroll bei der mittleren Taste
+      e.preventDefault();
       drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: e.button === 1 };
-      try { svg.setPointerCapture(e.pointerId); } catch { /* z. B. Zeiger schon weg */ }
+      try { svg.setPointerCapture(e.pointerId); } catch {}
       if (drag.moved) svg.classList.add("dragging");
     }
     function onMove(e) {
@@ -501,6 +735,69 @@
     }
     const noAuto = (e) => { if (e.button === 1) e.preventDefault(); };
 
+    // Pfeiltasten verschieben die Kamera, H springt zur Basis (nur Simon)
+    function onKeyNav(e) {
+      if (!isSimonMap) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = Math.max(90, W * 0.16) / view.scale;
+      if (e.key === "ArrowLeft") { e.preventDefault(); view.cx -= step; apply(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); view.cx += step; apply(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); view.cy -= step; apply(); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); view.cy += step; apply(); }
+      else if (e.key.toLowerCase() === "h") { e.preventDefault(); emit("home"); }
+    }
+
+    function applyFog(visArr) {
+      lastFog = visArr;
+      if (!shroudEl || !unseenEl) return;
+      if (!visArr) {
+        shroudEl.setAttribute("d", "");
+        unseenEl.setAttribute("d", "");
+        for (const el of tileEls.values()) { el.style.display = ""; el.classList.remove("lg-shrouded"); }
+        for (const el of propEls.values()) { el.style.display = ""; el.classList.remove("lg-shrouded"); }
+        return;
+      }
+      const unseen = [], shroud = [];
+      const rows = m.rows;
+      for (const c of cells.values()) {
+        const v = visArr[c.col * rows + c.row];
+        if (v === 0) unseen.push(hexPaths.get(c.key));
+        else if (v === 1) shroud.push(hexPaths.get(c.key));
+      }
+      unseenEl.setAttribute("d", unseen.join(""));
+      shroudEl.setAttribute("d", shroud.join(""));
+      for (const [k, el] of tileEls) {
+        const c = cells.get(k);
+        const v = visArr[c.col * rows + c.row];
+        el.style.display = v === 0 ? "none" : "";
+        el.classList.toggle("lg-shrouded", v === 1);
+      }
+      for (const [k, el] of propEls) {
+        const c = cells.get(k);
+        const v = visArr[c.col * rows + c.row];
+        el.style.display = v === 0 ? "none" : "";
+        el.classList.toggle("lg-shrouded", v === 1);
+      }
+    }
+
+    // Binäre Einfügung nach Y für korrekte 3D-Überdeckung (Maler-Algorithmus)
+    function insertSorted(parent, node, y) {
+      node.dataset.y = y.toFixed(2);
+      const kids = parent.children;
+      let lo = 0, hi = kids.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        const my = parseFloat(kids[mid].dataset.y);
+        if (Number.isNaN(my) || my <= y) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo < kids.length) parent.insertBefore(node, kids[lo]);
+      else parent.append(node);
+    }
+
+    rebuildSvg();
+    updateCamButtons();
     svg.addEventListener("wheel", onWheel, { passive: false });
     svg.addEventListener("pointerdown", onDown);
     svg.addEventListener("pointermove", onMove);
@@ -510,12 +807,10 @@
     svg.addEventListener("contextmenu", onContext);
     svg.addEventListener("mousedown", noAuto);
     svg.addEventListener("auxclick", noAuto);
+    document.addEventListener("keydown", onKeyNav);
     const ro = new ResizeObserver(resize);
     ro.observe(root);
     resize();
-
-    const pieces = new Map();
-    let selected = null;
 
     return {
       svg,
@@ -525,16 +820,20 @@
       starts: m.starts || null,
       cols: m.cols,
       rows: m.rows,
+      get iso() { return iso; },
+      get tilt() { return tilt(); },
+      setIso,
       neighbors: (c) => neighbors(c.col, c.row, m).map(([cc, rr]) => cell(cc, rr)),
-      center: (c) => center(c.col, c.row),
+      center: (c) => pos(c.col, c.row),
       layer: (name) => layers[name],
       // Ansicht auf ein Feld richten (rel = Zoom relativ zur Gesamtansicht)
-      focus(c, rel = 4) {
-        [view.cx, view.cy] = center(c.col, c.row);
+      focus(c, rel = 4.5) {
+        [view.cx, view.cy] = pos(c.col, c.row);
         view.scale = fit * rel;
         apply();
       },
       on(type, cb) {
+        if (!listeners[type]) listeners[type] = [];
         listeners[type].push(cb);
         return () => { listeners[type] = listeners[type].filter((f) => f !== cb); };
       },
@@ -543,35 +842,102 @@
       // Felder mit einer CSS-Klasse einfärben; ohne cells werden die der Klasse entfernt
       highlight(list, cls = "lg-hl") {
         layers.highlight.querySelectorAll(`.${cls}`).forEach((el) => el.remove());
+        const t = tilt();
         for (const c of list || []) {
           const p = document.createElementNS(SVG, "polygon");
           p.setAttribute("class", cls);
-          p.setAttribute("points", hexPoints(...center(c.col, c.row), R));
+          p.setAttribute("points", hexPoints(...pos(c.col, c.row), R, t));
           p.setAttribute("vector-effect", "non-scaling-stroke");
           layers.highlight.append(p);
         }
       },
       // Element (SVG-Markup, im Feld-Mittelpunkt bei 0,0 gezeichnet, Radius ~R) aufs Feld setzen
-      place(c, markup, id = c.key) {
+      place(c, markup, id = c.key, opts = null) {
         pieces.get(id)?.remove();
         const g = document.createElementNS(SVG, "g");
-        g.setAttribute("class", "lg-piece");
+        g.setAttribute("class", opts?.shrouded ? "lg-piece lg-shrouded" : "lg-piece");
         g.dataset.id = id;
-        g.setAttribute("transform", `translate(${center(c.col, c.row).join(" ")})`);
+        const [px, py] = pos(c.col, c.row);
+        const yOff = iso ? -R * 0.42 : 0;
+        g.setAttribute("transform", `translate(${px.toFixed(2)} ${(py + yOff).toFixed(2)})`);
         g.innerHTML = markup;
-        layers.pieces.append(g);
+        if (iso) insertSorted(layers.pieces, g, py + 0.15);
+        else layers.pieces.append(g);
         pieces.set(id, g);
         return g;
       },
       remove(id) { pieces.get(id)?.remove(); pieces.delete(id); },
       // Bild eines Rohstoff-Felds tauschen (z. B. "wueste"), null = Original
       retile(c, type) {
-        const el = layers.tiles?.querySelector(`[data-key="${c.col},${c.row}"]`);
-        if (!el) return;
         const t = type || c.type;
-        if (el.getAttribute("href") !== `#lg-tile-${t}`) el.setAttribute("href", `#lg-tile-${t}`);
-        const title = el.querySelector("title");
-        if (title) title.textContent = type === "wueste" ? "Wüste (abgeerntet)" : NAMES[c.type];
+        const useIso3d = iso && isSimonMap && !!window.LucaArt3D;
+        const el = tileEls.get(c.key);
+        if (el) {
+          const href = useIso3d ? `#lg-iso-ground-${t}` : `#lg-tile-${t}`;
+          if (el.getAttribute("href") !== href) el.setAttribute("href", href);
+          const title = el.querySelector("title");
+          if (title) title.textContent = t === "wueste" ? "Wüste (abgeerntet)" : (NAMES[t] || NAMES[c.type]);
+        }
+        const pr = propEls.get(c.key);
+        if (pr) {
+          const href = `#lg-iso-prop-${t}`;
+          if (pr.getAttribute("href") !== href) pr.setAttribute("href", href);
+          const title = pr.querySelector("title");
+          if (title) title.textContent = t === "wueste" ? "Wüste (abgeerntet)" : (NAMES[t] || NAMES[c.type]);
+        }
+      },
+      setFog: applyFog,
+      // Minimap (nur Simon): terrain + Nebel + Figuren neu zeichnen
+      updateMinimap(info) {
+        if (!miniOffCtx) return;
+        const ctx = miniOffCtx;
+        const sx = MINI_W / flatBounds.w, sy = MINI_H / flatBounds.h;
+        ctx.fillStyle = "#163d5c";
+        ctx.fillRect(0, 0, MINI_W, MINI_H);
+        const vis = info?.vis || null;
+        const tileType = info?.tileType || null;
+        const wet = m.deco?.wet;
+        const rows = m.rows;
+        const cw = Math.max(1.8, 1.5 * R * sx + 0.5);
+        const ch = Math.max(1.8, H * sy + 0.5);
+        for (const c of cells.values()) {
+          const v = vis ? vis[c.col * rows + c.row] : 2;
+          const [fx, fy] = center(c.col, c.row);
+          const mx = (fx - flatBounds.x) * sx - cw / 2;
+          const my = (fy - flatBounds.y) * sy - ch / 2;
+          if (v === 0) {
+            ctx.fillStyle = "#0e141d";
+          } else {
+            let col = wet?.has(c.key) ? "#3b92c7" : "#6f9b41";
+            if (c.kind === "tile") {
+              const tt = tileType ? tileType(c, v) : c.type;
+              col = MINI_COL[tt] || col;
+            }
+            ctx.fillStyle = col;
+          }
+          ctx.fillRect(mx, my, cw, ch);
+          if (v === 1) {
+            ctx.fillStyle = "rgba(12, 18, 28, 0.52)";
+            ctx.fillRect(mx, my, cw, ch);
+          }
+        }
+        // Figuren & Gebäude als Punkte
+        for (const dot of info?.dots || []) {
+          const [fx, fy] = center(dot.col, dot.row);
+          const mx = (fx - flatBounds.x) * sx;
+          const my = (fy - flatBounds.y) * sy;
+          ctx.globalAlpha = dot.shrouded ? 0.55 : 1;
+          ctx.fillStyle = dot.color;
+          ctx.beginPath();
+          ctx.arc(mx, my, dot.big ? 2.8 : 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        miniReady = true;
+        drawMiniViewport();
       },
       destroy() {
         ro.disconnect();
@@ -584,9 +950,12 @@
         svg.removeEventListener("contextmenu", onContext);
         svg.removeEventListener("mousedown", noAuto);
         svg.removeEventListener("auxclick", noAuto);
-        root.classList.remove("lg-board-root");
+        document.removeEventListener("keydown", onKeyNav);
+        root.classList.remove("lg-board-root", "lg-simon-board");
         svg.remove();
         hint.remove();
+        miniWrap?.remove();
+        camBar?.remove();
       },
     };
   }

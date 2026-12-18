@@ -134,6 +134,12 @@
         <path d="M-9.5 1.5 H-3.5 V6 Q-6.5 9.5 -9.5 6 Z" fill="${s.color}" fill-opacity=".35"/>
         <path d="M7 -9 V5 M5 3 H9" stroke-width="1.4"/>`, 1.5),
   };
+  // Figuren-Bilder: im Simon-Modus (falls vorhanden) die 3D-Grafik, sonst ART
+  // (3D etwas größer und höher, damit die Figur mittig auf dem Feld steht)
+  const artOf = (board, kind) => {
+    const a3 = board.mapId === "simon" && window.LucaArt3D?.pieces[kind];
+    return a3 ? (s) => `<g transform="translate(0 -4) scale(1.1)">${a3(s)}</g>` : ART[kind];
+  };
   const LABEL = {
     hut: "Hütte", village: "Dorf", barracks: "Kaserne", marketplace: "Marktplatz", wall: "Mauer", city: "Stadt",
     castle: "Burg", factory: "Fabrik", arsenal: "Arsenal", church: "Kirche", outpost: "Außenposten", bank: "Bank",
@@ -305,6 +311,162 @@
     }
     return out;
   }
+  // ---------- Nebel des Krieges (Simon-Modus) ----------
+  // Sichtweite (in Sechseck-Schritten) je Figur/Gebäude
+  const VISION = {
+    hut: 6, village: 5, city: 6, castle: 6, outpost: 7,
+    barracks: 5, marketplace: 5, factory: 5, arsenal: 5, church: 5, bank: 5,
+    wall: 3,
+    villager: 5, soldier: 6, cannon: 6,
+  };
+  // Exakter Schritt-Abstand auf dem versetzten Sechseck-Raster (even-q)
+  function hexDist(c1, r1, c2, r2) {
+    const q1 = c1, z1 = r1 - ((c1 + (c1 & 1)) >> 1), y1 = -q1 - z1;
+    const q2 = c2, z2 = r2 - ((c2 + (c2 & 1)) >> 1), y2 = -q2 - z2;
+    return Math.max(Math.abs(q1 - q2), Math.abs(y1 - y2), Math.abs(z1 - z2));
+  }
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function b64Encode(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const a = bytes[i], b = i + 1 < bytes.length ? bytes[i + 1] : 0, c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+      const n = (a << 16) | (b << 8) | c;
+      out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63]
+        + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : "=")
+        + (i + 2 < bytes.length ? B64[n & 63] : "=");
+    }
+    return out;
+  }
+  function b64Decode(str, byteLen) {
+    const out = new Uint8Array(byteLen);
+    if (!str) return out;
+    let p = 0;
+    for (let i = 0; i < str.length && p < byteLen; i += 4) {
+      const a = B64.indexOf(str[i]), b = B64.indexOf(str[i + 1]);
+      const c = str[i + 2] === "=" ? -1 : B64.indexOf(str[i + 2]);
+      const d = str[i + 3] === "=" ? -1 : B64.indexOf(str[i + 3]);
+      if (a < 0 || b < 0) break;
+      out[p++] = (a << 2) | (b >> 4);
+      if (c >= 0 && p < byteLen) out[p++] = ((b & 15) << 4) | (c >> 2);
+      if (d >= 0 && p < byteLen) out[p++] = ((c & 3) << 6) | d;
+    }
+    return out;
+  }
+  function isVisibleTo(board, st, who, col, row) {
+    if (!st.fog) return true;
+    for (const p of st.pieces) {
+      if (p.owner !== who) continue;
+      if (hexDist(p.col, p.row, col, row) <= (VISION[p.kind] || 4)) return true;
+    }
+    return false;
+  }
+  function visibleCells(board, st, who) {
+    const seen = new Map();
+    const cols = board.cols || COLS, rows = board.rows || ROWS;
+    for (const p of st.pieces) {
+      if (p.owner !== who) continue;
+      const rad = VISION[p.kind] || 4;
+      const c0 = Math.max(0, p.col - rad), c1 = Math.min(cols - 1, p.col + rad);
+      const r0 = Math.max(0, p.row - rad), r1 = Math.min(rows - 1, p.row + rad);
+      for (let c = c0; c <= c1; c++) {
+        for (let r = r0; r <= r1; r++) {
+          if (hexDist(p.col, p.row, c, r) > rad) continue;
+          const cell = board.cell(c, r);
+          if (cell) seen.set(cell.key, cell);
+        }
+      }
+    }
+    return seen;
+  }
+  // Aktuelle Sicht eines Spielers in seinen Nebel-Stand (Erkundung + eingefrorener Snapshot) schreiben
+  function updateFogFor(board, st, who) {
+    if (!st.fog || !who || !st.players?.[who]) return;
+    const cols = board.cols || COLS, rows = board.rows || ROWS;
+    const byteLen = Math.ceil((cols * rows) / 8);
+    st.fogData ??= {};
+    const fd = (st.fogData[who] ??= { exp: "", tiles: {}, bld: {} });
+    fd.tiles ??= {};
+    fd.bld ??= {};
+    const exp = b64Decode(fd.exp, byteLen);
+    const curBld = new Map();
+    for (const p of st.pieces) if (isBuilding(p)) curBld.set(`${p.col},${p.row}`, p);
+    const vis = visibleCells(board, st, who);
+    for (const c of vis.values()) {
+      const idx = c.col * rows + c.row;
+      exp[idx >> 3] |= 1 << (idx & 7);
+      if (c.kind === "tile") fd.tiles[c.key] = isDesert(st, c) ? "wueste" : c.type;
+      const b = curBld.get(c.key);
+      if (b) fd.bld[c.key] = { id: b.id, kind: b.kind, owner: b.owner, level: b.level || 1, hp: b.hp ?? maxHp(b) };
+      else delete fd.bld[c.key];
+    }
+    fd.exp = b64Encode(exp);
+  }
+  function updateFog(board, st) {
+    if (!st.fog) return;
+    for (const e of st.order) updateFogFor(board, st, e);
+  }
+  // Sicht-Karte für einen Spieler: 0 = unentdeckt, 1 = erkundet (Nebel/Snapshot), 2 = aktiv sichtbar
+  function buildVisMap(board, st, who) {
+    if (!st.fog) return null;
+    const cols = board.cols || COLS, rows = board.rows || ROWS;
+    const map = new Uint8Array(cols * rows);
+    const fd = st.fogData?.[who];
+    if (fd?.exp) {
+      const exp = b64Decode(fd.exp, Math.ceil((cols * rows) / 8));
+      for (let i = 0; i < map.length; i++) if (exp[i >> 3] & (1 << (i & 7))) map[i] = 1;
+    }
+    for (const c of visibleCells(board, st, who).values()) map[c.col * rows + c.row] = 2;
+    return map;
+  }
+
+  // Simon: alle Felder, die die Figur mit den übrigen Aktionen erreicht (1 Aktion je Schritt).
+  // Ergebnis: Map key -> { cell, dist, prev } für den Weg zurück
+  function walkRange(board, st, p) {
+    const out = new Map();
+    if (!isSimon(st) || !canWalk(st, p)) return out;
+    const start = board.cell(p.col, p.row);
+    const seen = new Set([start.key]);
+    const vis = st.fog ? buildVisMap(board, st, p.owner) : null;
+    const fd = st.fog ? st.fogData?.[p.owner] : null;
+    const rows = board.rows || ROWS;
+    const passable = (n) => {
+      if (!st.fog) return walkable(board, st, n.col, n.row);
+      const v = vis[n.col * rows + n.row];
+      if (v === 2) return walkable(board, st, n.col, n.row);
+      if (v === 0) return true; // ins Unbekannte darf man loslaufen (stoppt bei Hindernis)
+      return (n.kind === "empty" || (n.kind === "tile" && fd?.tiles?.[n.key] === "wueste")) && !fd?.bld?.[n.key];
+    };
+    const nextFrom = (c) => {
+      if (!st.fog) return reachable(board, st, { ...p, col: c.col, row: c.row });
+      const res = board.neighbors(c).filter(passable);
+      if (fxOn(st, "ladder", p.owner)) for (let d = 0; d < 6; d++) {
+        const nb = stepCell(board, { col: c.col, row: c.row }, d);
+        if (nb && vis[nb.col * rows + nb.row] === 2 && pieceAt(st, nb.col, nb.row)?.kind === "wall") {
+          const b = stepCell(board, nb, d);
+          if (b && passable(b)) res.push(b);
+        }
+      }
+      return res;
+    };
+    let ring = [start];
+    for (let d = 1; d <= st.actions && ring.length; d++) {
+      const next = [];
+      for (const c of ring) for (const n of nextFrom(c)) {
+        if (seen.has(n.key)) continue;
+        seen.add(n.key);
+        out.set(n.key, { cell: n, dist: d, prev: c });
+        next.push(n);
+      }
+      ring = next;
+    }
+    return out;
+  }
+  // Kürzester Weg (ohne Startfeld) zu einem Feld aus walkRange
+  function pathTo(range, c) {
+    const path = [];
+    for (let x = range.get(c.key); x; x = range.get(x.prev.key)) path.unshift(x.cell);
+    return path;
+  }
   const collectable = (board, st, p) =>
     p.kind === "villager" && canWalk(st, p) && !st.fx?.sabotage?.[p.owner] ? board.neighbors(board.cell(p.col, p.row)).filter((c) => c.kind === "tile" && !isDesert(st, c)) : [];
   // Gegnerische Dorfbewohner und Gebäude direkt neben einem Fußsoldaten
@@ -325,12 +487,12 @@
     }
     return seen;
   }
-  // Kanone/Außenposten: alle Gegner in Reichweite (schießt über Mauern hinweg)
+  // Kanone/Außenposten: alle Gegner in Reichweite (schießt über Mauern hinweg, bei Nebel nur sichtbare)
   function shotTargets(board, st, p) {
     const w = SHOOT[p.kind];
     if (!w || st.fx?.truce || st.turn !== p.owner || st.used.includes(p.id) || st.moved.includes(p.id) || (isBuilding(p) && !works(st, p))) return [];
     const area = within(board, board.cell(p.col, p.row), w.range);
-    return st.pieces.filter((t) => t.owner !== p.owner && area.has(`${t.col},${t.row}`));
+    return st.pieces.filter((t) => t.owner !== p.owner && area.has(`${t.col},${t.row}`) && isVisibleTo(board, st, p.owner, t.col, t.row));
   }
 
   // Freie Felder, auf die eine gekaufte Einheit kann
@@ -355,9 +517,9 @@
     if (!from.some((b) => works(st, b))) return `${needAge(Math.min(...from.map((b) => BUILDINGS[b.kind]?.age || 0)))} Bis dahin ruht ${LABEL[from[0].kind] === "Arsenal" ? "das Arsenal" : "die Kaserne"}.`;
     return null;
   }
-  // Mögliche Ziele einer Karte (Figuren oder Felder, beide mit col/row)
+  // Mögliche Ziele einer Karte (Figuren oder Felder, beide mit col/row; bei Nebel nur sichtbare Gegner)
   function cardTargets(board, st, who, kind, unitId) {
-    const foe = (p) => p.owner !== who;
+    const foe = (p) => p.owner !== who && isVisibleTo(board, st, who, p.col, p.row);
     switch (EFFECTS[kind]?.aim) {
       case "own": return st.pieces.filter((p) => p.owner === who && isUnit(p) && (kind !== "eilmarsch" || canWalk(st, p)) && (kind !== "schild" || !p.shield));
       case "ambush": return unitId ? st.pieces.filter((p) => foe(p) && p.kind === "soldier") : st.pieces.filter((p) => p.owner === who && isUnit(p));
@@ -400,6 +562,7 @@
   // Fehlende Felder in alten Spielständen ergänzen
   function normalize(st) {
     st.mode ??= "classic";
+    st.fog = isSimon(st) ? !!st.fog : false;
     st.actions ??= maxActions(st, st.turn);
     st.used ??= [];
     st.moved ??= [];
@@ -411,10 +574,12 @@
     st.turnNo ??= 1;
     st.stuck ??= null;
     st.cards ??= {};
+    if (st.fog) st.fogData ??= {};
     for (const e of st.order) {
       st.cards[e] ??= [];
       st.inv[e] ??= {};
       for (const r of RES) st.inv[e][r] ??= 0;
+      if (st.fog) st.fogData[e] ??= { exp: "", tiles: {}, bld: {} };
     }
     for (const p of st.pieces) {
       if (p.kind === "villager" && !/-\d+$/.test(p.id)) p.id += "-0";
@@ -459,6 +624,7 @@
       delete st.players[e];
       delete st.inv?.[e];
       delete st.cards?.[e];
+      delete st.fogData?.[e];
       if (st.fx?.truce === e) st.fx.truce = null;
     }
     for (const e of emails) {
@@ -481,6 +647,7 @@
     st.order.sort((a, b) => st.players[a].slot - st.players[b].slot);
     if (!st.turn || !st.players[st.turn]) startTurn(st, st.order[0] || null);
     normalize(st);
+    updateFog(board, st);
   }
 
   const dist = ([ax, ay], [bx, by]) => Math.hypot(ax - bx, ay - by);
@@ -609,6 +776,11 @@
   //   { a: "play", card, target?, unit?, player?, col?, row? }  Karte einsetzen (keine Aktion)
   //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
+    const err = applyMoveInner(board, st, who, m);
+    if (!err) updateFog(board, st);
+    return err;
+  }
+  function applyMoveInner(board, st, who, m) {
     syncTiles(board, st);
     if (st.turn !== who) return "Du bist nicht am Zug.";
     const inv = st.inv[who];
@@ -810,7 +982,34 @@
     if (st.actions <= 0) return "Du hast keine Aktionen mehr.";
     if (st.used.includes(p.id)) return `Dieser ${LABEL[p.kind]} war in diesem Zug schon dran.`;
 
-    if (m.a === "walk") {
+    if (m.a === "path") {
+      // Simon: mehrere Schritte auf einmal, je Schritt eine Aktion
+      if (!isSimon(st)) return "Das geht nur im Simon-Modus.";
+      const steps = Array.isArray(m.steps) ? m.steps : [];
+      if (!steps.length || steps.length > st.actions) return "So weit kommt er mit deinen Aktionen nicht.";
+      if (st.fog) {
+        // Im Nebel Schritt für Schritt laufen: deckt unterwegs auf und hält vor unerwartetem Hindernis an
+        let moved = 0;
+        for (const [c, r] of steps) {
+          if (!has(reachable(board, st, p), c, r)) break;
+          if (!walkStep(board, st, p, c, r)) break;
+          moved++;
+          updateFogFor(board, st, who);
+        }
+        if (!moved) return "Dahin kann er nicht laufen.";
+      } else {
+        // Erst den ganzen Weg prüfen (Figur probeweise mitbewegen), dann wirklich laufen
+        const oc = p.col, or = p.row;
+        let ok = true;
+        for (const [c, r] of steps) {
+          if (!has(reachable(board, st, p), c, r)) { ok = false; break; }
+          p.col = c; p.row = r;
+        }
+        p.col = oc; p.row = or;
+        if (!ok) return "Dahin kann er nicht laufen.";
+        for (const [c, r] of steps) walkStep(board, st, p, c, r);
+      }
+    } else if (m.a === "walk") {
       if (!has(reachable(board, st, p), m.col, m.row)) return "Dahin kann er nicht laufen.";
       if (!walkStep(board, st, p, m.col, m.row)) return "Dahin kann er nicht laufen.";
     } else if (m.a === "collect") {
@@ -833,7 +1032,7 @@
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, maxActions, EFFECTS, MODES },
+    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, walkRange, pathTo, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, maxActions, updateFog, buildVisMap, isVisibleTo, hexDist, VISION, EFFECTS, MODES },
     mount(root, ctx) {
       // Links das Spielfeld, rechts das Seitenpanel (Zug, Spieler, Rohstoffe, Bauen)
       root.classList.add("lg-wrap");
@@ -859,7 +1058,9 @@
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählte eigene Figur (id)
       let placing = null;   // { a: "buy"|"build", kind, from? } – Feld wird gerade gewählt
-      let focused = false;  // Simon-Karte schon auf die eigene Hütte gerichtet?
+      let focused = false;
+      let range = new Map();   // Simon: erreichbare Felder der gewählten Figur
+      let hoverCell = null;  // Simon-Karte schon auf die eigene Hütte gerichtet?
       let menuFor = null;   // id des Gebäudes, dessen Menü offen ist
       let group = [];       // Mehrfachauswahl (Strg+Klick): ids eigener Figuren
       let cardSel = null;   // aufgeklappte Karte (id)
@@ -932,9 +1133,24 @@
           seenNews = st.news.n;
         }
 
-        // Abgeerntete Plättchen als Wüste zeichnen, nachgewachsene mit neuem Rohstoff
+        // Nebel des Krieges (falls aktiv): Sichtkarte für mich berechnen
         syncTiles(board, st);
-        for (const c of board.cells.values()) if (c.kind === "tile") board.retile(c, isDesert(st, c) ? "wueste" : null);
+        const visMap = st.fog ? buildVisMap(board, st, me) : null;
+        const fd = st.fog ? st.fogData?.[me] : null;
+        const bRows = board.rows || ROWS;
+
+        // Rohstoff-Felder: aktiv sichtbar = echter Stand, im Nebel = zuletzt gesehener Snapshot
+        for (const c of board.cells.values()) {
+          if (c.kind !== "tile") continue;
+          if (visMap) {
+            const v = visMap[c.col * bRows + c.row];
+            if (v === 2) board.retile(c, isDesert(st, c) ? "wueste" : c.type);
+            else if (v === 1) board.retile(c, fd?.tiles?.[c.key] || c.orig);
+          } else {
+            board.retile(c, isDesert(st, c) ? "wueste" : null);
+          }
+        }
+        board.setFog?.(visMap);
 
         const mine = myTurn();
         // Auswahl nur halten, solange sie gilt
@@ -945,28 +1161,60 @@
         if (placing?.a === "build" && !picked) placing = null;
         group = mine ? group.filter((id) => { const x = st.pieces.find((y) => y.id === id); return x && x.owner === me && canWalk(st, x); }) : [];
 
+        const hpBar = (hp, max) => {
+          const w = R * 1.3, f = hp / max;
+          return `<g class="lg-hp"><rect x="${-w / 2}" y="${R * 0.58}" width="${w}" height="${R * 0.2}" rx="${R * 0.1}" fill="#1b1f27" stroke="#fff" stroke-width="${R * 0.04}"/>`
+            + `<rect x="${-w / 2 + R * 0.04}" y="${R * 0.62}" width="${(w - R * 0.08) * f}" height="${R * 0.12}" rx="${R * 0.06}" fill="${f > 0.5 ? "#22c55e" : f > 0.25 ? "#f59e0b" : "#ef4444"}"/></g>`;
+        };
+        const miniDots = [];
+
         for (const p of st.pieces) {
+          if (visMap && p.owner !== me && visMap[p.col * bRows + p.row] !== 2) continue;
           const used = (isUnit(p) || SHOOT[p.kind]) && p.owner === st.turn && (st.used.includes(p.id) || st.moved.includes(p.id) && p.kind === "cannon");
           let extra = used ? " (in diesem Zug schon dran)" : "", bar = "";
           const idle = isBuilding(p) && !works(st, p);
           if (isBuilding(p)) {
             const max = maxHp(p), hp = p.hp ?? max;
             extra = `${p.level === 2 ? " (Stufe 2)" : ""} · Haltbarkeit ${hp}/${max}` + (idle ? ` · ruht (${needAge(BUILDINGS[p.kind].age).replace("Dafür brauchst du ", "braucht ").replace(".", "")})` : "") + (used ? " · hat geschossen" : "");
-            if (hp < max) {
-              const w = R * 1.3, f = hp / max;
-              bar = `<g class="lg-hp"><rect x="${-w / 2}" y="${R * 0.58}" width="${w}" height="${R * 0.2}" rx="${R * 0.1}" fill="#1b1f27" stroke="#fff" stroke-width="${R * 0.04}"/>`
-                + `<rect x="${-w / 2 + R * 0.04}" y="${R * 0.62}" width="${(w - R * 0.08) * f}" height="${R * 0.12}" rx="${R * 0.06}" fill="${f > 0.5 ? "#22c55e" : f > 0.25 ? "#f59e0b" : "#ef4444"}"/></g>`;
-            }
+            if (hp < max) bar = hpBar(hp, max);
           }
           if (p.shield) {
             extra += " · Schutzschild";
-            bar += `<circle class="lg-shield" r="${R * 0.82}" fill="none" stroke="#60a5fa" stroke-width="${R * 0.09}" stroke-dasharray="${R * 0.3} ${R * 0.15}"/>`;
+            bar += board.iso
+              ? `<ellipse class="lg-shield" cy="${R * 0.56}" rx="${R * 0.86}" ry="${R * 0.86 * board.tilt}" fill="none" stroke="#60a5fa" stroke-width="${R * 0.09}" stroke-dasharray="${R * 0.3} ${R * 0.15}"/>`
+              : `<circle class="lg-shield" r="${R * 0.82}" fill="none" stroke="#60a5fa" stroke-width="${R * 0.09}" stroke-dasharray="${R * 0.3} ${R * 0.15}"/>`;
           }
           const title = `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${extra}</title>`;
-          const g = board.place(board.cell(p.col, p.row), title + ART[p.kind === "wall" && p.level === 2 ? "wall2" : p.kind](slotOf(p.owner)) + bar, p.id);
+          const g = board.place(board.cell(p.col, p.row), title + artOf(board, p.kind === "wall" && p.level === 2 ? "wall2" : p.kind)(slotOf(p.owner)) + bar, p.id);
           if (used) g.classList.add("lg-used");
           if (idle) g.classList.add("lg-idle");
           drawn.add(p.id);
+          miniDots.push({ col: p.col, row: p.row, color: slotOf(p.owner).color, big: isBuilding(p), shrouded: false });
+        }
+
+        // Im Nebel (erkundet, aber gerade niemand dort): zuletzt gesehene Gebäude eingefroren zeigen
+        if (visMap && fd?.bld) {
+          for (const [k, b] of Object.entries(fd.bld)) {
+            const [col, row] = k.split(",").map(Number);
+            if (visMap[col * bRows + row] !== 1) continue;
+            const c = board.cell(col, row);
+            if (!c) continue;
+            const max = maxHp(b), hp = b.hp ?? max;
+            const bar = hp < max ? hpBar(hp, max) : "";
+            const title = `<title>${LABEL[b.kind]} von ${esc(nameOf(b.owner))}${b.level === 2 ? " (Stufe 2)" : ""} · zuletzt gesehen (im Nebel)</title>`;
+            const id = `fog-${k}`;
+            board.place(c, title + artOf(board, b.kind === "wall" && b.level === 2 ? "wall2" : b.kind)(slotOf(b.owner)) + bar, id, { shrouded: true });
+            drawn.add(id);
+            miniDots.push({ col, row, color: slotOf(b.owner).color, big: true, shrouded: true });
+          }
+        }
+
+        if (board.mapId === "simon" && board.updateMinimap) {
+          board.updateMinimap({
+            vis: visMap,
+            tileType: (c, v) => (visMap && v === 1 ? (fd?.tiles?.[c.key] || c.orig) : (isDesert(st, c) ? "wueste" : c.type)),
+            dots: miniDots,
+          });
         }
 
         const slot = st.turn ? slotOf(st.turn) : null;
@@ -985,7 +1233,7 @@
         const stuck = st.turn && st.stuck === st.turnNo;
         if (stuck && !deadlines.has(st.stuck)) deadlines.set(st.stuck, Date.now() + AUTO_END * 1000);
         turnBar.innerHTML = `<div class="lg-sec lg-turnbox">`
-          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? " · Modus Simon" : ""}</span><span>${n}/${maxActions(st, st.turn)} Aktionen</span></div>`
+          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? (st.fog ? " · Simon · Nebel" : " · Modus Simon") : ""}</span><span>${n}/${maxActions(st, st.turn)} Aktionen</span></div>`
           + `<div class="lg-turn-who">${head}</div>${pips}`
           + (stuck ? `<div class="lg-auto">${icon("clock")}<span>${mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></span></div>` : "")
           + `</div><div class="lg-sec"><div class="lg-sec-title"><span>Spieler</span></div><ul class="lg-players">${rows}</ul></div>`;
@@ -1086,6 +1334,10 @@
         board.select(placing?.a === "buy" ? null : p ? board.cell(p.col, p.row) : board.selected && pieceAt(st, board.selected.col, board.selected.row)?.owner === me ? null : board.selected);
         const reach = gp.length > 1 && acts ? gp.flatMap((x) => reachable(board, st, x)) : p && acts && !placing ? reachable(board, st, p) : [];
         board.highlight(reach, "lg-reach");
+        // Simon: weiter entfernte Felder (mehrere Schritte) heller, Weg erst beim Drüberfahren
+        range = gp.length <= 1 && p && acts && !placing && !playing ? walkRange(board, st, p) : new Map();
+        board.highlight([...range.values()].filter((x) => x.dist > 1).map((x) => x.cell), "lg-reach-far");
+        showPath(hoverCell);
         board.highlight(gp.length > 1 ? gp.map((x) => board.cell(x.col, x.row)) : [], "lg-group-sel");
         board.highlight(p && acts && !placing ? collectable(board, st, p) : [], "lg-collect");
         board.highlight(p && acts && !placing ? [...targets(board, st, p), ...shotTargets(board, st, p)].map((t) => board.cell(t.col, t.row)) : [], "lg-attack");
@@ -1173,7 +1425,7 @@
             if (b.level === 2) return "";
             cost = WALL2.cost;
             why = upgradeLock(st, b) || (!canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : "");
-            pic = `<svg viewBox="-20 -20 40 40">${ART.wall2(slotOf(me))}</svg>`;
+            pic = `<svg viewBox="-20 -20 40 40">${artOf(board, "wall2")(slotOf(me))}</svg>`;
             label = `Auf Stufe 2 ausbauen (${WALL2.hp} Haltbarkeit)`;
           } else if (u === "shoot") {
             const n = shotTargets(board, st, b).length;
@@ -1183,7 +1435,7 @@
           } else {
             cost = UNITS[u].cost;
             why = !on ? needAge(BUILDINGS[b.kind].age) : !canAfford(inv, cost) ? `Dafür brauchst du ${costText(cost)}.` : !free ? "Rundherum ist kein Feld frei." : "";
-            pic = `<svg viewBox="-20 -20 40 40">${ART[u](slotOf(me))}</svg>`;
+            pic = `<svg viewBox="-20 -20 40 40">${artOf(board, u)(slotOf(me))}</svg>`;
             label = BUY_LABEL[u];
           }
           return `<button class="lg-btn lg-menu-buy" data-unit="${u}" ${why ? "disabled" : ""} title="${esc(why)}">`
@@ -1222,7 +1474,7 @@
           const def = { cost: costOf(st, me, k) };
           const why = !canAfford(inv, def.cost) ? `Dafür brauchst du ${costText(def.cost)}.` : !free ? "Neben diesem Dorfbewohner ist kein Feld frei." : "";
           return `<button class="lg-btn lg-menu-buy" data-kind="${k}" ${why ? "disabled" : ""} title="${esc(why)}">`
-            + `<svg viewBox="-20 -20 40 40">${ART[k](slotOf(me))}</svg><span>${LABEL[k]}${costIcons(def.cost, inv)}</span></button>`;
+            + `<svg viewBox="-20 -20 40 40">${artOf(board, k)(slotOf(me))}</svg><span>${LABEL[k]}${costIcons(def.cost, inv)}</span></button>`;
         }).join("");
         const note = !list.length ? "Gerade gibt es hier nichts zu bauen."
           : !free ? "Rundherum ist kein Feld frei – lauf erst woanders hin."
@@ -1339,10 +1591,14 @@
       function hostInit() {
         if (loading) return;
         if (!st) {
-          // Neues Spiel: Modus aus der Lobby (vom Host gewählt)
+          // Neues Spiel: Modus & Simon-Einstellungen aus der Lobby (vom Host gewählt)
           let mode = "classic";
           try { mode = localStorage.getItem("lg-mode") === "simon" ? "simon" : "classic"; } catch {}
-          st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode };
+          let fog = mode === "simon";
+          if (mode === "simon") {
+            try { const f = localStorage.getItem("lg-simon-fog"); if (f !== null) fog = f === "1"; } catch {}
+          }
+          st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode, fog };
         }
         normalize(st);
         useMap(st);
@@ -1393,6 +1649,13 @@
         }
       }
 
+      function bindBoard() {
+        board.on("click", onBoardClick);
+        board.on("context", onBoardContext);
+        board.on("hover", onBoardHover);
+        board.on("view", () => render());
+        board.on("home", () => { focused = false; focusHome(); });
+      }
       // Passt die Karte nicht zum Spielmodus, das Brett neu aufbauen
       function useMap(st) {
         const id = st?.mode === "simon" ? "simon" : "classic";
@@ -1401,20 +1664,32 @@
         board = window.LucaBoard.create(stage, id);
         stage.append(info, menu);
         drawn.clear();
-        board.on("click", onBoardClick);
-        board.on("context", onBoardContext);
+        bindBoard();
         focused = false;
       }
-      // Große Karte: einmal zu Beginn auf die eigene Hütte schauen
+      // Große Karte: einmal zu Beginn auf die eigene Hütte schauen (oder per Taste H / Basis-Knopf)
       function focusHome() {
         if (focused || board.mapId !== "simon" || !st) return;
-        const hut = st.pieces.find((p) => p.kind === "hut" && p.owner === me);
+        const hut = st.pieces.find((p) => p.kind === "hut" && p.owner === me)
+          || st.pieces.find((p) => p.owner === me);
         if (!hut) return;
         focused = true;
         board.focus(board.cell(hut.col, hut.row));
       }
-      board.on("click", onBoardClick);
-      board.on("context", onBoardContext);
+      bindBoard();
+      function onBoardHover(c) { hoverCell = c; showPath(c); }
+      // Simon: Weg zum Feld unter der Maus zeigen, Zahl = so viele Aktionen kostet es
+      function showPath(c) {
+        const ov = board.layer("overlay");
+        ov.querySelectorAll(".lg-path-n").forEach((el) => el.remove());
+        const x = c && range.get(c.key);
+        board.highlight(x ? pathTo(range, c) : [], "lg-path");
+        if (!x) return;
+        const [px, py] = board.center(c);
+        ov.insertAdjacentHTML("beforeend", `<g class="lg-path-n" pointer-events="none" transform="translate(${px} ${py})">`
+          + `<circle r="${R * 0.42}" fill="#1d4ed8" stroke="#fff" stroke-width="2"/>`
+          + `<text y="${R * 0.16}" text-anchor="middle" font-size="${R * 0.5}" font-weight="700" fill="#fff">${x.dist}</text></g>`);
+      }
       // Rechtsklick auf eigenen Dorfbewohner oder eigenes Gebäude: dessen Menü (nochmal = zu)
       function onBoardContext(c) {
         if (!st || playing) return;
@@ -1431,7 +1706,8 @@
         if (!st) return;
         const hadMenu = menuFor;
         closeMenu();
-        const p = pieceAt(st, c.col, c.row);
+        const rawP = pieceAt(st, c.col, c.row);
+        const p = rawP && (!st.fog || rawP.owner === me || isVisibleTo(board, st, me, c.col, c.row)) ? rawP : null;
         const mine = myTurn();
         const sel = pickedPiece();
 
@@ -1496,8 +1772,9 @@
           if (sel && !placing && st.actions > 0) {
             if (p && targets(board, st, sel).includes(p)) return send({ a: "attack", id: sel.id, target: p.id });
             if (p && shotTargets(board, st, sel).includes(p)) return send({ a: "shoot", id: sel.id, target: p.id });
-            if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, sel.kind === "soldier");
-            if (has(collectable(board, st, sel), c.col, c.row)) return send({ a: "collect", id: sel.id, col: c.col, row: c.row });
+            if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, sel.kind === "soldier" || isSimon(st));
+            if (range.get(c.key)?.dist > 1) return send({ a: "path", id: sel.id, steps: pathTo(range, c).map((x) => [x.col, x.row]) }, true);
+            if (has(collectable(board, st, sel), c.col, c.row)) return send({ a: "collect", id: sel.id, col: c.col, row: c.row }, isSimon(st));
           }
         }
 
@@ -1527,8 +1804,9 @@
               : p.kind === "soldier"
                 ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
                   : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
-                  : "Fußsoldat: blau = laufen, rot = angreifen")
+                  : isSimon(st) ? "Fußsoldat: blau = laufen (auch weit, Zahl = Aktionen), rot = angreifen" : "Fußsoldat: blau = laufen, rot = angreifen")
                 : done ? "Schon dran gewesen – er kann aber noch bauen (Rechtsklick)"
+                : isSimon(st) ? "Dorfbewohner: blau = laufen (auch weit, Zahl = Aktionen), gold = einsammeln, Rechtsklick = bauen"
                 : "Dorfbewohner: blau = laufen, gold = einsammeln, Rechtsklick = bauen";
           }
           render();
@@ -1538,10 +1816,31 @@
         clearPick();
         const same = board.selected === c;
         board.select(same ? null : c);
-        info.textContent = same ? ""
-          : p ? `${LABEL[p.kind]} von ${nameOf(p.owner)}`
-          : isDesert(st, c) ? `Wüste (abgeerntet ${NAMES[c.type]}) – begehbar, nicht bebaubar`
-          : c.kind === "tile" ? NAMES[c.type] : KIND[c.kind];
+        if (same) {
+          info.textContent = "";
+        } else if (st.fog) {
+          const v = buildVisMap(board, st, me)[c.col * (board.rows || ROWS) + c.row];
+          if (v === 0) {
+            info.textContent = "Unbekanntes Gebiet – schicke eine Figur in die Nähe, um es aufzudecken.";
+          } else if (v === 1) {
+            const fd = st.fogData?.[me];
+            const sb = fd?.bld?.[c.key];
+            const stType = c.kind === "tile" ? (fd?.tiles?.[c.key] || c.orig) : null;
+            info.textContent = sb
+              ? `${LABEL[sb.kind]} von ${nameOf(sb.owner)} (zuletzt gesehen – im Nebel)`
+              : stType === "wueste" ? "Wüste (zuletzt gesehen – im Nebel)"
+              : stType ? `${NAMES[stType]} (zuletzt gesehen – im Nebel)`
+              : `${KIND[c.kind]} (im Nebel)`;
+          } else {
+            info.textContent = p ? `${LABEL[p.kind]} von ${nameOf(p.owner)}`
+              : isDesert(st, c) ? `Wüste (abgeerntet ${NAMES[c.type]}) – begehbar, nicht bebaubar`
+              : c.kind === "tile" ? NAMES[c.type] : KIND[c.kind];
+          }
+        } else {
+          info.textContent = p ? `${LABEL[p.kind]} von ${nameOf(p.owner)}`
+            : isDesert(st, c) ? `Wüste (abgeerntet ${NAMES[c.type]}) – begehbar, nicht bebaubar`
+            : c.kind === "tile" ? NAMES[c.type] : KIND[c.kind];
+        }
         render();
         board.select(same ? null : c);
       }
