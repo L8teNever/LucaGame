@@ -42,20 +42,20 @@
   const RIGHT_COLS = [14, 16, 18, 20, 22];
   const LAYOUT = [
     // Rasterzeile, links, rechts (Kürzel durch Leerzeichen getrennt)
-    [2, "S H L E L", "S St H S W"],
-    [4, "K H L H S", "St L S L K"],
+    [2, "S H L K L", "S St H S W"],
+    [4, "St H L S S", "St L S L St"],
     [6, "W S St L H", "L H W H St"],
-    [8, "L St H L S", "H St E S L"],
+    [8, "L St H L S", "H St K S L"],
     [10, "St H S St H", "St S H St H"],
     [14, "H St H S St", "H St S H St"],
-    [16, "L S E St H", "S L H St L"],
+    [16, "L S K St H", "S L H St L"],
     [18, "St H W H L", "H L St S W"],
-    [20, "K L S L St", "S H L H K"],
-    [22, "W S H St S", "L E L H S"],
+    [20, "St L S L St", "S H L H St"],
+    [22, "W S H St S", "L K L H S"],
   ];
 
   // Mitte: 3 Spalten Markt zwischen links und rechts
-  const RED = [[11, 12], [11, 13], [12, 11], [12, 12], [12, 13], [13, 12], [13, 13]];
+  const RED = [[12, 11], [13, 11], [13, 12], [12, 12]];
   const MARKS = [[0, 0], [24, 24], [6, 12], [18, 12]];      // graue Felder
 
   function classicTiles() {
@@ -670,6 +670,7 @@
       ${water}
       ${solid(m.marks, markFill, markStroke)}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
+      ${m.id === "classic" ? [12,11,10,9,8,7,6,5,4,3,2].map((n, i) => { const [x, y] = pos(0, 2 + i * 2); return n === 7 ? "" : `<text x="${x + R * 0.2}" y="${y + R * 0.3}" text-anchor="middle" font-size="${R * 0.9}" font-weight="700" fill="#8a7430" font-family="Georgia,serif">${n}</text>`; }).join("") : ""}
       <g class="lg-layer-tiles">${tileEls}</g>
       <g class="lg-layer-highlight"></g>
       <polygon class="lg-hover" points="${hexPoints(0, 0, R, t)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
