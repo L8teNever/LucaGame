@@ -56,7 +56,7 @@
 
   // Mitte: 3 Spalten Markt zwischen links und rechts
   const RED = [[12, 11], [12, 12], [11, 12], [11, 13]];
-  const MARKS = [[0, 0], [23, 24], [6, 12], [17, 12]];      // graue Felder
+  const MARKS = [];      // graue Felder
 
   function classicTiles() {
     const out = [];
@@ -443,7 +443,7 @@
   const boundsOf = (m, t = 1) => m.id === "classic"
     // Klassisch: genau der Ausschnitt wie im Regelwerk-Bild (links Platz für die Reihenzahlen,
     // oben/unten knapp, die versetzten Randfelder werden angeschnitten)
-    ? { x: -R * 3.6, y: -H * 0.22, w: (m.cols - 1) * 1.5 * R + R + R * 3.6, h: H * 24.5 }
+    ? { x: -R, y: -H * 0.22, w: (m.cols - 1) * 1.5 * R + 2 * R, h: H * 24.5 }
     : {
       x: -R - PAD,
       y: (-H / 2 - PAD) * t - (t < 1 ? R * 1.4 : 0),
@@ -674,7 +674,6 @@
       ${water}
       ${solid(m.marks, markFill, markStroke)}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
-      ${m.id === "classic" ? [12,11,10,9,8,7,6,5,4,3,2].map((n, i) => { const y = pos(0, 2 + i * 2)[1]; return n === 7 ? "" : `<text x="${-R * 2.2}" y="${y + R * 0.7}" text-anchor="middle" font-size="${R * 1.9}" font-weight="400" fill="#8a7430" font-family="Georgia,serif">${n}</text>`; }).join("") : ""}
       <g class="lg-layer-tiles">${tileEls}</g>
       <g class="lg-layer-highlight"></g>
       <polygon class="lg-hover" points="${hexPoints(0, 0, R, t)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
