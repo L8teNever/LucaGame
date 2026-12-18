@@ -1276,7 +1276,10 @@
       side.className = "lg-side";
       const buildSide = document.createElement("aside"); // „Bauen“ steht links neben dem Spielfeld
       buildSide.className = "lg-buildside";
-      root.append(stage, side, buildSide);
+      root.append(stage, side);
+      const sbar = document.getElementById("sidebar"); // „Bauen“ steht oben im linken Menü (erst da, beim Aufklappen)
+      const sbUsers = sbar?.querySelector(".user-section");
+      if (sbar && sbUsers) sbar.insertBefore(buildSide, sbUsers); else root.append(buildSide);
       let board = window.LucaBoard.create(stage, "classic");
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
 
