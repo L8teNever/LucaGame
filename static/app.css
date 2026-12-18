@@ -688,3 +688,10 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg-side .lg-btn:hover:not(:disabled), .lg-buildside .lg-btn:hover:not(:disabled) { background: #313a5a; }
 .lg-side .lg-btn:disabled, .lg-buildside .lg-btn:disabled { opacity: .7; }
 .lg-side .lg-btn:disabled .lg-act-ic { opacity: .8; }
+
+/* ---------- Dunkelmodus fürs Brett ---------- */
+.lg-board-root.lg-dark:not(.lg-simon-board) { background: #12151e; }
+.lg-board-root.lg-dark:not(.lg-simon-board) .lg-grid { fill: #1a1f2d; stroke: #2c3448; }
+.lg-board-root.lg-dark .lg-hover { fill: rgba(255, 255, 255, .12); }
+.lg-darkbtn { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--text); }
+.lg-darkbtn:hover { border-color: var(--accent); }

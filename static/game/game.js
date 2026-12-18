@@ -1311,6 +1311,19 @@
       const gameActions = document.querySelector(".game-actions");
       const gameActionsHome = gameActions?.parentNode;
       if (gameActions) gameMenu.append(gameActions);
+      // Dunkelmodus fürs Brett (Standard an, wird gemerkt)
+      const darkBtn = document.createElement("button");
+      darkBtn.className = "btn lg-darkbtn";
+      const setDark = (on) => {
+        stage.classList.toggle("lg-dark", on);
+        darkBtn.textContent = on ? "Heller Modus" : "Dunkler Modus";
+        try { localStorage.setItem("lg-dark", on ? "1" : "0"); } catch {}
+      };
+      let darkOn = true;
+      try { darkOn = localStorage.getItem("lg-dark") !== "0"; } catch {}
+      setDark(darkOn);
+      darkBtn.onclick = () => { darkOn = !darkOn; setDark(darkOn); };
+      gameMenu.append(darkBtn);
       side.append(gameMenu);
 
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
