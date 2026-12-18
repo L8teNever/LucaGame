@@ -351,22 +351,24 @@
       art: `<rect x="-1" y="-1" width="2" height=".45" fill="#b7dd72"/>
             ${[[-.38, -.05, 1], [.35, .2, -1], [-.1, .55, 1]].map(([x, y, d]) => sheep(x, y, d)).join("")}`,
     },
-    // Stein: helle, gemauerte Quader (Steinbruch) – hebt sich klar von Kohle und Eisen ab
+    // Stein: helle, warmgraue Felsbrocken auf Sand – klar anders als schwarze Kohle und dunkles Eisen
     stein: {
-      base: "#c9ccd1", edge: "#7d8288",
-      art: `<rect x="-1" y="-1" width="2" height="2" fill="#d9dce0"/>
-            ${[[-.82, -.62, .8, .36, "#eceef0"], [.02, -.62, .8, .36, "#dfe2e5"],
-               [-.82, -.22, .5, .36, "#dfe2e5"], [-.28, -.22, .6, .36, "#eceef0"], [.36, -.22, .5, .36, "#d3d6da"],
-               [-.82, .18, .75, .36, "#d3d6da"], [-.03, .18, .85, .36, "#e6e8eb"]]
-              .map(([x, y, w, h, f]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".04" fill="${f}" stroke="#8c9197" stroke-width=".04"/><rect x="${x + .05}" y="${y + .04}" width="${w - .1}" height=".06" fill="#fff" opacity=".75"/>`).join("")}
-            <rect x="-1" y=".62" width="2" height=".4" fill="#9a9fa5"/>`,
+      base: "#cdc6b4", edge: "#8a8372",
+      art: `<rect x="-1" y="-1" width="2" height="2" fill="#d9d3c3"/>
+            <ellipse cx="0" cy=".78" rx=".95" ry=".22" fill="#b5ae9b"/>
+            ${[[-.42, .2, .5], [.42, .3, .42], [.02, -.3, .46]].map(([x, y, r]) =>
+              `<polygon points="${x - r},${y + r * .3} ${x - r * .7},${y - r * .6} ${x},${y - r} ${x + r * .75},${y - r * .55} ${x + r},${y + r * .35} ${x + r * .4},${y + r * .8} ${x - r * .5},${y + r * .8}" fill="#a29c8d" stroke="#6e695d" stroke-width=".04"/>
+               <polygon points="${x - r * .7},${y - r * .6} ${x},${y - r} ${x + r * .75},${y - r * .55} ${x + r * .1},${y - r * .1} ${x - r * .55},${y - r * .05}" fill="#f1eee6"/>
+               <polygon points="${x + r * .1},${y - r * .1} ${x + r * .75},${y - r * .55} ${x + r},${y + r * .35} ${x + r * .4},${y + r * .8} ${x + r * .2},${y + r * .4}" fill="#7f796b"/>`).join("")}`,
     },
     // Kohle: tiefschwarzer Haufen mit glänzenden Brocken
     kohle: {
-      base: "#17161a", edge: "#000000",
-      art: `<rect x="-1" y="-1" width="2" height="2" fill="#0d0c0f"/>
-            ${[[-.5, .25, .34], [.15, .3, .38], [.62, .2, .28], [-.2, -.15, .32], [.4, -.2, .3], [-.62, -.3, .24], [.05, -.55, .26]]
-              .map(([x, y, r]) => `<polygon points="${x - r},${y + r * .2} ${x - r * .5},${y - r * .85} ${x + r * .5},${y - r * .9} ${x + r},${y - r * .1} ${x + r * .55},${y + r * .85} ${x - r * .6},${y + r * .8}" fill="#25232a" stroke="#4a4852" stroke-width=".03"/><polygon points="${x - r * .5},${y - r * .85} ${x + r * .5},${y - r * .9} ${x + r * .15},${y - r * .35} ${x - r * .35},${y - r * .3}" fill="#8b93a6" opacity=".85"/>`).join("")}`,
+      base: "#121115", edge: "#000000",
+      art: `<rect x="-1" y="-1" width="2" height="2" fill="#0a090c"/>
+            ${[[-.5, .3, .46], [.5, .3, .44], [0, .05, .5], [-.38, -.4, .34], [.4, -.42, .32]].map(([x, y, r]) =>
+              `<polygon points="${x - r},${y + r * .2} ${x - r * .55},${y - r * .85} ${x + r * .5},${y - r * .9} ${x + r},${y - r * .1} ${x + r * .6},${y + r * .85} ${x - r * .6},${y + r * .8}" fill="#2a2830" stroke="#5a5864" stroke-width=".035"/>
+               <polygon points="${x - r * .55},${y - r * .85} ${x + r * .5},${y - r * .9} ${x + r * .2},${y - r * .3} ${x - r * .4},${y - r * .25}" fill="#a9b4cc"/>
+               <path d="M${x - r * .1} ${y + r * .1} l${r * .35} ${r * .3}" stroke="#d8e0f0" stroke-width=".04" stroke-linecap="round"/>`).join("")}`,
     },
     eisen: {
       base: "#3a3c3f", edge: "#17181a",
@@ -691,7 +693,7 @@
   // Farben der Rohstoffe auf der Minimap
   const MINI_COL = {
     weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64",
-    stein: "#c9ccd1", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84",
+    stein: "#cdc6b4", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84",
   };
 
   // ---------- Ansicht + Zoom ----------
