@@ -56,7 +56,7 @@
 
   // Mitte: 3 Spalten Markt zwischen links und rechts
   const RED = [[12, 11], [13, 11], [13, 12], [12, 12]];
-  const MARKS = [[0, 0], [24, 24], [6, 12], [18, 12]];      // graue Felder
+  const MARKS = [];      // graue Felder
 
   function classicTiles() {
     const out = [];
@@ -269,7 +269,7 @@
     for (let c = 0; c < m.cols; c++)
       for (let r = 0; r < m.rows; r++)
         if (!m.on || m.on(c, r)) cells.set(keyOf(c, r), { col: c, row: r, key: keyOf(c, r), kind: "empty", type: null, data: {} });
-    for (const [c, r] of m.red) cells.get(keyOf(c, r)).kind = "market";
+    for (const [c, r] of m.red) { const cl = cells.get(keyOf(c, r)); if (m.id === "classic") Object.assign(cl, { kind: "tile", type: "weizen", spawn: true }); else cl.kind = "market"; }
     for (const [c, r] of m.marks) cells.get(keyOf(c, r)).kind = "mark";
     for (const t of m.tiles) Object.assign(cells.get(keyOf(t.col, t.row)), { kind: "tile", type: t.type });
     return cells;

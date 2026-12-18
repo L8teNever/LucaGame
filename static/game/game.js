@@ -297,6 +297,11 @@
   const pay = (inv, cost) => { for (const [r, n] of Object.entries(cost)) inv[r] -= n; };
   // Rohstoff-Felder mit Spielstand abgleichen: nachgewachsene Felder tragen ihren neuen Rohstoff
   function syncTiles(board, st) {
+    st.desert ??= [];
+    if (!st.redInit && !isSimon(st)) { // Klassisch: rotes Feld ist leer und füllt sich mit nachwachsenden Rohstoffen
+      st.redInit = 1;
+      for (const c of board.cells.values()) if (c.spawn && !st.desert.includes(c.key)) st.desert.push(c.key);
+    }
     for (const c of board.cells.values()) {
       if (c.kind !== "tile") continue;
       c.orig ??= c.type;
@@ -310,7 +315,8 @@
     for (const [r, n] of Object.entries(cost)) {
       for (let i = 0; i < n; i++) {
         const free = st.desert.filter((k) => { const [col, row] = k.split(",").map(Number); return !pieceAt(st, col, row); });
-        const pool = free.length ? free : st.desert;
+        const red = isSimon(st) ? [] : free.filter((k) => board.cells.get(k)?.spawn);
+        const pool = red.length ? red : free.length ? free : st.desert;
         if (!pool.length) return;
         const k = pool[Math.floor(Math.random() * pool.length)];
         st.desert = st.desert.filter((x) => x !== k);
