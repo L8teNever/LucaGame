@@ -501,7 +501,7 @@
     if (p.kind !== "soldier" || st.used.includes(p.id) || st.fx?.truce) return [];
     return board.neighbors(board.cell(p.col, p.row))
       .map((c) => pieceAt(st, c.col, c.row))
-      .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || t.kind === "cannon" || isBuilding(t)));
+      .filter((t) => t && t.owner !== p.owner && (t.kind === "villager" || t.kind === "soldier" || t.kind === "cannon" || isBuilding(t)));
   }
   // Alle Felder im Umkreis von n Schritten (ohne Rücksicht auf Hindernisse)
   function within(board, from, n) {
@@ -714,6 +714,11 @@
     }
     if (!isBuilding(t)) {
       st.pieces = st.pieces.filter((x) => x.id !== t.id);
+      if (by.kind === "soldier" && t.kind === "soldier") { // Soldat gegen Soldat: beide sterben
+        st.pieces = st.pieces.filter((x) => x.id !== by.id);
+        if (st.orders) { delete st.orders[by.id]; delete st.orders[t.id]; }
+        return news(st, `Zwei Soldaten (${bn} und ${of}) haben sich gegenseitig getötet.`);
+      }
       news(st, `${LABEL[by.kind]} von ${bn} hat ${t.kind === "cannon" ? "eine" : "einen"} ${LABEL[t.kind]} von ${of} ${t.kind === "cannon" ? "zerstört" : "getötet"}.`);
       return;
     }
