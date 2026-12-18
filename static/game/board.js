@@ -66,7 +66,7 @@
     }
     return out;
   }
-  const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), red: RED, marks: MARKS };
+  const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), on: (c, r) => r >= 1 && r <= 23, red: RED, marks: MARKS };
 
   // Modus „Simon“: große Insel mit welligem Rand, Flüssen und See, bei jedem Spiel neu
   // ausgewürfelt (der Seed steht im Spielstand, damit alle dieselbe Karte bauen).
@@ -442,9 +442,9 @@
   const PAD = R * 0.8;
   const boundsOf = (m, t = 1) => ({
     x: -R - PAD,
-    y: (-H / 2 - PAD) * t - (t < 1 ? R * 1.4 : 0),
+    y: (-H / 2 - PAD + (m.id === "classic" ? H : 0)) * t - (t < 1 ? R * 1.4 : 0),
     w: (m.cols - 1) * 1.5 * R + 2 * R + 2 * PAD,
-    h: (m.rows * H + H / 2 + 2 * PAD) * t + (t < 1 ? R * 2.4 : 0),
+    h: ((m.rows - (m.id === "classic" ? 2 : 0)) * H + H / 2 + 2 * PAD) * t + (t < 1 ? R * 2.4 : 0),
   });
 
   // Zusammenhängende Felder einer Sorte bekommen eine gemeinsame 3D-Ansicht:
@@ -602,7 +602,7 @@
 
     // Deko (nur Simon): tiefes Meer, 3D-Inselklippe mit Strand und Wiese, See und Flüsse
     let sea = "", island = "", water = "";
-    if (m.on) {
+    if (m.on && isSimonMap) {
       const b = boundsOf(m, t);
       sea = `<rect x="${b.x - 4500}" y="${b.y - 4500}" width="${b.w + 9000}" height="${b.h + 9000}" fill="${isSimonMap && window.LucaArt3D ? "url(#lg3d-sea)" : "#cfe6f5"}"/>`;
     }
