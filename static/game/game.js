@@ -293,9 +293,36 @@
     }
   }
   // Bezahlen: jeder ausgegebene Rohstoff wächst auf einem zufälligen Wüstenfeld nach (freie Felder zuerst)
+  // Klassisch (Regelwerk): alles, was ausgegeben wird, wird mit 4 Würfeln auf ein Feld geworfen
+  // (Summe der ersten beiden = Reihe 2–12 von unten, Summe der letzten beiden = Spalte 2–12 von links).
+  // Liegt dort schon etwas, wird der Stapel höher. Bei einer 7 landet er auf einem Wüstenfeld (die rote Mitte hat kein Bild).
+  const d6 = () => 1 + Math.floor(Math.random() * 6);
+  function rollPile(board, st, cost) {
+    const list = Object.entries(cost).flatMap(([r, n]) => Array(n).fill(r));
+    if (!list.length) return;
+    st.stack ??= {};
+    const rr = d6() + d6(), cc = d6() + d6();
+    let key = rr === 7 || cc === 7 ? null : `${2 + (cc - 2) * 2},${2 + (12 - rr) * 2}`;
+    const at = key && board.cell(...key.split(",").map(Number));
+    if (!at || at.kind !== "tile" || (st.desert.includes(key) && pieceAt(st, at.col, at.row))) {
+      const open = st.desert.filter((k) => !pieceAt(st, ...k.split(",").map(Number)));
+      const pool = open.length ? open : [...board.cells.values()].filter((c) => c.kind === "tile").map((c) => c.key);
+      key = pool[Math.floor(Math.random() * pool.length)];
+    }
+    const [col, row] = key.split(",").map(Number);
+    const bank = st.pieces.find((p) => p.kind === "bank" && p.col === col && p.row === row);
+    if (bank) { for (const r of list) st.inv[bank.owner][r] = (st.inv[bank.owner][r] || 0) + 1; return news(st, `Eine Bank bekommt sofort ${list.length} Rohstoffe, die dort gelandet sind.`); }
+    if (st.desert.includes(key)) { // Wüste wird wieder ein Rohstofffeld
+      st.desert = st.desert.filter((x) => x !== key);
+      st.regrow[key] = list.shift();
+    }
+    if (list.length) (st.stack[key] ??= []).push(...list);
+    news(st, `Würfel: Reihe ${rr}, Spalte ${cc} – ${Object.entries(cost).map(([r, n]) => `${n} ${RES_NAME[r]}`).join(", ")} landen dort.`);
+  }
   function spend(board, st, inv, cost) {
     pay(inv, cost);
     st.regrow ??= {};
+    if (!isSimon(st)) { rollPile(board, st, cost); return syncTiles(board, st); }
     for (const [r, n] of Object.entries(cost)) {
       for (let i = 0; i < n; i++) {
         const free = st.desert.filter((k) => { const [col, row] = k.split(",").map(Number); return !pieceAt(st, col, row); });
@@ -643,6 +670,7 @@
     st.regrow ??= {};
     st.turnNo ??= 1;
     st.winner ??= null;
+    st.stack ??= {};
     st.stuck ??= null;
     st.cards ??= {};
     if (st.fog) st.fogData ??= {};
@@ -1235,7 +1263,9 @@
       const c = board.cell(m.col, m.row);
       if (!c || !has(collectable(board, st, p), m.col, m.row)) return "Das Feld liegt nicht direkt neben ihm.";
       inv[c.type] = (inv[c.type] || 0) + (fxOn(st, "harvest", who) ? 2 : 1); // Gute Ernte: doppelt
-      st.desert.push(`${c.col},${c.row}`); // abgeerntet -> Wüste
+      const k = `${c.col},${c.row}`, rest = st.stack?.[k];
+      if (!isSimon(st) && rest?.length) st.regrow[k] = rest.shift(); // darunter liegt noch etwas
+      else { st.desert.push(k); if (!isSimon(st)) delete st.regrow[k]; } // abgeerntet -> Wüste
       done(st, p);
       st.actions -= 1;
     } else if (m.a === "attack") {
