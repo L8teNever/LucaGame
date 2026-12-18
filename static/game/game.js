@@ -871,6 +871,13 @@
       if (c) return { a: "collect", id: p.id, col: c.col, row: c.row };
       return step((x) => board.neighbors(x).some((n) => keys.has(n.key)));
     }
+    if (o.task === "hunt") {
+      // Soldat jagt eine bestimmte gegnerische Figur: hinlaufen und angreifen (folgt ihr, wenn sie sich bewegt)
+      const tp = st.pieces.find((x) => x.id === o.target && x.owner !== p.owner);
+      if (!tp || p.kind !== "soldier") { delete st.orders[p.id]; return null; }
+      if (targets(board, st, p).includes(tp)) return { a: "attack", id: p.id, target: tp.id };
+      return step((x) => board.neighbors(x).some((n) => n.col === tp.col && n.row === tp.row));
+    }
     // Fußsoldat: Gegner direkt daneben (keine Gebäude) zuerst angreifen
     const t = targets(board, st, p).find((x) => isUnit(x));
     if (t) return { a: "attack", id: p.id, target: t.id };
@@ -899,7 +906,9 @@
     if (!c) return "Da ist kein Feld.";
     // Rohstoff nur, wenn der Spieler das Feld kennt
     const known = !st.fog || buildVisMap(board, st, who)[c.col * (board.rows || ROWS) + c.row] > 0;
-    if (p.kind === "villager" && known && c.kind === "tile" && !isDesert(st, c)) st.orders[p.id] = { task: "harvest", col: c.col, row: c.row, type: c.type };
+    const tp = m.target && p.kind === "soldier" ? st.pieces.find((x) => x.id === m.target) : null;
+    if (tp && tp.owner !== who && isVisibleTo(board, st, who, tp.col, tp.row)) st.orders[p.id] = { task: "hunt", target: tp.id, col: tp.col, row: tp.row };
+    else     if (p.kind === "villager" && known && c.kind === "tile" && !isDesert(st, c)) st.orders[p.id] = { task: "harvest", col: c.col, row: c.row, type: c.type };
     else st.orders[p.id] = { task: "go", col: c.col, row: c.row, ...(p.kind === "villager" && !known ? { harvest: true } : {}) };
     return null;
   }
@@ -1949,6 +1958,12 @@
         // im Nebel nichts verraten: Rohstoff nur nennen, wenn das Feld schon aufgedeckt war
         const known = !st.fog || buildVisMap(board, st, me)[c.col * (board.rows || ROWS) + c.row] > 0;
         const harvest = p.kind === "villager" && known && c.kind === "tile" && !isDesert(st, c);
+        const foe = p.kind === "soldier" ? pieceAt(st, c.col, c.row) : null;
+        if (foe && foe.owner !== me) {
+          send({ a: "order", id: p.id, col: c.col, row: c.row, target: foe.id }, true);
+          info.textContent = `Auftrag: Soldat läuft zu ${LABEL[foe.kind]} von ${nameOf(foe.owner)} und greift an`;
+          return;
+        }
         send({ a: "order", id: p.id, col: c.col, row: c.row }, true);
         info.textContent = harvest
           ? `Auftrag: ${LABEL[p.kind]} baut ${RES_NAME[c.type] || "den Rohstoff"} ab, bis alles Wüste ist`
