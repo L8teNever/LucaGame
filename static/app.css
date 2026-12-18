@@ -662,3 +662,22 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg-banner[hidden] { display: none; }
 .lg-banner-show { animation: lg-banner-pop 2.2s ease-out forwards; }
 @keyframes lg-banner-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.95); } }
+
+/* Seitenpanel lesbar: fast deckend statt durchscheinend, keine Glas-auf-Glas-Schichten */
+.lg-side .lg-sec, .lg-side .lg-foot {
+  background: rgba(22, 26, 40, .96);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-color: rgba(255, 255, 255, .12);
+}
+.lg-side .lg-turn.lg-mine .lg-turnbox { background: color-mix(in srgb, var(--turn) 28%, #161a28); }
+.lg-side .lg-sec-title { color: #c4cae0; }
+.lg-side .lg-res { background: #232940; box-shadow: none; }
+.lg-side .lg-res small { color: #b4bbd4; }
+.lg-side .lg-res.lg-zero { opacity: .75; }
+.lg-side .lg-btn, .lg-side .lg-card, .lg-side .lg-act-ic {
+  background: #262d46; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-color: rgba(255, 255, 255, .14);
+}
+.lg-side .lg-btn:hover:not(:disabled) { background: #313a5a; }
+.lg-side .lg-btn:disabled { opacity: .7; }
+.lg-side .lg-btn:disabled .lg-act-ic { opacity: .8; }
