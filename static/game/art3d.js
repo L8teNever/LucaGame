@@ -479,5 +479,17 @@
   const SHADE = `<linearGradient id="lg3d-shade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".15"/></linearGradient>
     <linearGradient id="lg3d-cyl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient>
     <linearGradient id="lg3d-roofl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>`;
-  window.LucaArt3D = { defs: DEFS + SHADE, tiles, pieces };
+  // Einzelteile für zusammenhängende Felder (ein großer Wald, eine Weide, ein Weizenfeld):
+  // board.js verteilt sie über die ganze Gruppe statt je Feld dasselbe Muster
+  const items = {
+    tree: isoTree(0, 0, 1),
+    sheep: sheep(0, 0, 1, 1.15),
+    sheepL: sheep(0, 0, -1, 1.15),
+    wheat: wheatRows([[0, 0.16, 1]], 3, 0.26),
+    hay: `<g transform="translate(.38 -.36)">${shadow(-.38, .36, .28, .08, .32)}
+            <path d="M-.64 .36 Q-.64 -.12 -.38 -.18 Q-.12 -.12 -.12 .36 Z" fill="url(#lg3d-hay)"/>
+            <path d="M-.64 .36 Q-.64 -.12 -.38 -.18 Q-.12 -.12 -.12 .36 Z" fill="none" stroke="#a97a14" stroke-width=".022"/>
+            <path d="M-.56 .16 Q-.38 .08 -.2 .16 M-.6 .27 Q-.38 .19 -.16 .27" stroke="#b0801a" stroke-width=".025" fill="none"/></g>`,
+  };
+  window.LucaArt3D = { defs: DEFS + SHADE, tiles, pieces, items };
 })();

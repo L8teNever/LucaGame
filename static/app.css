@@ -393,6 +393,10 @@ dialog input:focus { border-color: var(--accent); }
 .opt-row span { display: flex; flex-direction: column; gap: 3px; }
 .opt-row b { font-size: 13.5px; color: var(--text); }
 .opt-row small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.opt-sel { align-items: center; }
+.opt-sel span { flex: 1; }
+.opt-sel select { flex: none; padding: 6px 10px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--text); border: 1px solid var(--line); font: inherit; font-size: 13px; cursor: pointer; }
+.opt-sel select option { color: #111; }
 
 /* Simon 3D-Insel & Nebel des Krieges */
 .lg-board-root.lg-simon-board { background: #163d5c; }
@@ -441,3 +445,134 @@ dialog input:focus { border-color: var(--accent); }
 .lg-cam-btn:hover { background: rgba(255, 255, 255, .16); }
 .lg-cam-btn.on { background: var(--accent); color: #fff; }
 
+
+/* =====================================================================
+   Liquid Glass (Apple-Stil): schwebende, durchscheinende Glas-Karten.
+   Überschreibt die Grundstile oben; Spielfeld läuft unter Header und Panel durch.
+   ===================================================================== */
+:root {
+  --glass: rgba(28, 32, 48, .42);
+  --glass-strong: rgba(24, 28, 42, .62);
+  --glass-hi: rgba(255, 255, 255, .10);
+  --glass-line: rgba(255, 255, 255, .16);
+  --glass-blur: blur(22px) saturate(170%);
+  --glass-shadow: 0 10px 34px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(255, 255, 255, .04);
+  --line: rgba(255, 255, 255, .12);
+  --panel: rgba(255, 255, 255, .06);
+  --panel2: rgba(255, 255, 255, .10);
+  --radius: 18px;
+}
+html, body {
+  background:
+    radial-gradient(1200px 700px at 12% -10%, rgba(124, 92, 255, .38), transparent 60%),
+    radial-gradient(900px 600px at 100% 10%, rgba(79, 209, 255, .22), transparent 60%),
+    radial-gradient(900px 700px at 60% 110%, rgba(255, 92, 168, .16), transparent 60%),
+    #0b0d14;
+}
+
+/* Gemeinsames Glas: Tönung, Unschärfe, Lichtkante oben, weicher Schatten */
+#sidebar, .panel, .me-card, .invite-card, .toast, dialog, .lg-menu, .lg-minimap-wrap, .lg-cam-bar,
+.game-bar > *, .lg-side .lg-sec, .lg-side .lg-foot, .lg-cell-info, .lg-zoom-hint {
+  background: linear-gradient(180deg, var(--glass-hi), rgba(255, 255, 255, .02) 40%), var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+}
+
+/* Linke Spalte als schwebende Glas-Karte */
+#app { padding: 12px; gap: 12px; }
+#sidebar { border-radius: 26px; overflow: hidden; }
+#app.in-game { padding: 0; }
+#app.in-game #sidebar { top: 76px; bottom: 12px; left: 12px; transform: translateX(calc(-100% - 24px)); }
+#app.in-game.side-open #sidebar { box-shadow: var(--glass-shadow), 0 20px 60px rgba(0, 0, 0, .45); }
+.me-card { border-radius: 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); background: var(--panel); }
+.search input, .create-form input, dialog input { background: rgba(255, 255, 255, .07); border-color: var(--glass-line); border-radius: 14px; }
+.user-item { border-radius: 14px; }
+.sidebar-foot { border-top-color: var(--line); }
+.avatar .dot { border-color: rgba(20, 24, 36, .9); }
+
+/* Knöpfe als Glas-Pillen */
+.btn, .lg-btn { border-radius: 999px; border: 1px solid var(--glass-line); background: rgba(255, 255, 255, .09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.btn:hover:not(:disabled), .lg-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .28); }
+.btn.ghost { background: rgba(255, 255, 255, .05); border-color: var(--glass-line); }
+.btn.primary, .lg-end {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 55%), color-mix(in srgb, var(--accent) 85%, transparent);
+  border-color: rgba(255, 255, 255, .3); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 24px rgba(124, 92, 255, .35);
+}
+.btn.primary:hover:not(:disabled), .lg-end:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 55%), var(--accent2); }
+.lg-act { border-radius: 16px; }
+.icon-btn { border-radius: 999px; }
+.icon-btn:hover { background: rgba(255, 255, 255, .12); }
+.panel { border-radius: 24px; }
+.player, .opt-row { border-radius: 16px; background: rgba(255, 255, 255, .06); border-color: var(--glass-line); }
+dialog { border-radius: 26px; }
+dialog::backdrop { background: rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.invite-card { border-radius: 22px; border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-line)); }
+.toast { border-radius: 16px; }
+
+/* ---------- Spiel: Karte bildschirmfüllend, Header schwebt in Bereichen ---------- */
+#view-game { position: relative; display: block; }
+#game-root { position: absolute; inset: 0; }
+.game-bar {
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 12;
+  padding: 0; background: none; border: 0; pointer-events: none;
+}
+.game-bar > * { pointer-events: auto; border-radius: 999px; padding: 6px 8px; min-height: 48px; }
+.game-left { padding-right: 18px !important; }
+.game-players { padding: 6px 14px 6px 20px !important; }
+.game-players:empty { visibility: hidden; }
+.game-players .avatar { border-color: rgba(30, 34, 50, .9); }
+.game-actions { gap: 6px !important; }
+
+/* Seitenpanel: keine Leiste mehr, sondern einzelne Glas-Karten rechts */
+.lg-wrap > .lg-board-root { right: 0; }
+.lg-side {
+  top: 76px; right: 12px; bottom: 12px; width: calc(var(--side) - 12px);
+  background: none; border: 0; padding: 0 2px 0 0; gap: 10px;
+  pointer-events: none; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent;
+}
+.lg-side .lg-turn, .lg-side .lg-hud { display: flex; flex-direction: column; gap: 10px; }
+.lg-side .lg-sec, .lg-side .lg-foot { pointer-events: auto; border-radius: 22px; padding: 14px 16px; }
+.lg-side .lg-foot { position: sticky; bottom: 0; margin-top: auto; }
+.lg-turnbox { border-left: 1px solid var(--glass-line); }
+.lg-turn.lg-mine .lg-turnbox {
+  background: linear-gradient(180deg, var(--glass-hi), transparent 40%), color-mix(in srgb, var(--turn) 22%, var(--glass));
+  border-color: color-mix(in srgb, var(--turn) 55%, var(--glass-line));
+  box-shadow: var(--glass-shadow), 0 0 0 1px color-mix(in srgb, var(--turn) 25%, transparent), 0 12px 36px color-mix(in srgb, var(--turn) 30%, transparent);
+}
+.lg-pips i { background: rgba(255, 255, 255, .14); border-radius: 99px; }
+.lg-pl { border-radius: 14px; }
+.lg-pl.lg-now { background: rgba(255, 255, 255, .10); box-shadow: inset 3px 0 0 var(--c); }
+.lg-res { border-radius: 14px; background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+.lg-group { background: linear-gradient(180deg, var(--glass-hi), transparent 40%), rgba(255, 179, 0, .16) !important; }
+.lg-card { border-radius: 14px; background: rgba(255, 255, 255, .06); }
+.lg-act-ic, .lg-menu-card { border-radius: 12px; background: rgba(255, 255, 255, .08); }
+
+/* Schwebende Elemente auf der Karte */
+.lg-cell-info { top: 76px; border-radius: 16px; color: #f1f3f9; }
+.lg-zoom-hint { border-radius: 999px; }
+.lg-menu { border-radius: 22px; }
+.lg-minimap-wrap { border-radius: 20px; }
+.lg-minimap-head { border-bottom-color: var(--line); }
+.lg-cam-bar { border-radius: 999px; padding: 5px; }
+.lg-cam-btn { border-radius: 999px; padding: 6px 12px; }
+.lg-cam-btn.on { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+
+/* Beim Verschieben der Karte keine Live-Unschärfe (spart Leistung), Glas wird kurz deckender */
+.lg-wrap:has(.lg-board.dragging) :is(.lg-sec, .lg-foot, .lg-minimap-wrap, .lg-cam-bar, .lg-cell-info, .lg-zoom-hint),
+#app:has(.lg-board.dragging) .game-bar > * {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--glass-strong);
+}
+
+/* Schmale Bildschirme: Panel schmaler */
+@media (max-width: 760px) {
+  .lg-wrap { --side: 250px; }
+  .game-players { display: none; }
+}
+/* Kamera-Leiste und Zoom-Hinweis links neben den Glas-Karten */
+.lg-wrap .lg-cam-bar { right: calc(var(--side) + 14px); bottom: 44px; }
+.lg-wrap .lg-zoom-hint { right: calc(var(--side) + 14px); bottom: 12px; }
+.lg-side .lg-sec-title { gap: 10px; }
+.lg-side .lg-sec-title > span:last-child { white-space: nowrap; }

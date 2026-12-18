@@ -126,8 +126,8 @@ struct Inner {
     next_conn: u64,
 }
 
-/// Mehr Spieler passen nicht aufs Feld (eine Ecke pro Spieler).
-pub const MAX_PLAYERS: usize = 4;
+/// Höchstens 8 Spieler (Simon-Karte hat bis zu 8 Basen, Klassisch nutzt nur die ersten 4).
+pub const MAX_PLAYERS: usize = 8;
 /// Groesster Spielstand, den der Server sichert
 const MAX_STATE_BYTES: usize = 512 * 1024;
 

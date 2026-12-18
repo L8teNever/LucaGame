@@ -68,32 +68,42 @@
   }
   const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), red: RED, marks: MARKS };
 
-  // Modus „Simon“: sehr große Insel mit welligem Rand, ohne Markt, mit Flüssen und einem
-  // See als Deko (begehbar, ändern nichts). Fairness ohne Spiegelung: Jede Basis bekommt
-  // dieselben Rohstoff-Gruppen im selben Abstand, nur in eigenen Richtungen. Die Gruppen in
-  // der Mitte liegen gleich weit von Spieler 1 und 2 (und von 3 und 4) entfernt.
+  // Modus „Simon“: große Insel mit welligem Rand, Flüssen und See, bei jedem Spiel neu
+  // ausgewürfelt (der Seed steht im Spielstand, damit alle dieselbe Karte bauen).
+  // Fair durch Drehung: Die Basen liegen als regelmäßiges Vieleck gleich weit von der
+  // Inselmitte, und jede Rohstoff-Gruppe wird für alle Basen um denselben Winkel gedreht
+  // gesetzt. Passt sie nicht bei allen hin, bekommt sie keiner. Flüsse laufen zwischen den
+  // Basen vom See zur Küste.
   // Rohstoff, Anzahl Felder, Abstand Basis -> Mitte der Gruppe (in Feldern)
   const SIMON_KIT = [
     ["holz", 6, 4.5], ["weizen", 8, 6.5], ["lehm", 5, 9], ["schafe", 6, 10], ["stein", 5, 12],
     ["holz", 7, 14], ["weizen", 10, 16], ["eisen", 5, 18], ["schafe", 5, 19], ["kohle", 4, 20],
     ["stein", 6, 22], ["lehm", 5, 23], ["holz", 6, 25], ["weizen", 7, 26],
   ];
-  // Gruppen in der Mitte: Lage relativ zur Inselmitte (Anteil der Halbachsen)
+  // Gruppen zur Mitte hin, für jeden Spieler gleich: Rohstoff, Felder, Abstand zur Inselmitte
+  // (Anteil des Basis-Abstands), Winkel (0 = Richtung eigene Basis, 1 = genau zwischen zwei Basen)
   const SIMON_MIDDLE = [
-    ["eisen", 8, 0, -0.4], ["eisen", 8, 0, 0.4], ["kohle", 7, -0.3, 0], ["kohle", 7, 0.3, 0],
-    ["stein", 7, -0.4, -0.5], ["stein", 7, 0.4, -0.5], ["stein", 7, -0.4, 0.5], ["stein", 7, 0.4, 0.5],
+    ["eisen", 7, 0.32, 1], ["kohle", 6, 0.6, 1], ["stein", 6, 0.5, 0], ["stein", 5, 0.72, 0.5],
   ];
-  function simonMap() {
-    const C = 110, Rw = 72;
-    let seed = 20261217; // fester Zufall: alle Spieler bekommen dieselbe Karte
+  // Kartengrößen (Spalten, Zeilen) und Rohstoff-Mengen für die Lobby
+  const SIMON_SIZES = { normal: [110, 72], gross: [140, 92], riesig: [170, 112] };
+  const SIMON_RES = { wenig: 0.65, normal: 1, viel: 1.45 };
+  function simonMap(o = {}) {
+    const [C, Rw] = SIMON_SIZES[o.size] || SIMON_SIZES.normal;
+    const sc = C / 110;
+    const N = Math.max(2, Math.min(8, (o.players | 0) || 4));
+    const resF = SIMON_RES[o.res] || 1;
+    let seed = (o.seed ?? 20261217) | 0;
     const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const key = (c, r) => `${c},${r}`;
     const px = (c, r) => center(c, r);
-    // Inselmitte, Halbachsen (Pixel) und welliger Rand
+    const TAU = Math.PI * 2;
+    // Inselmitte, Halbachsen (Pixel) und welliger Rand (Form je Spiel zufällig)
     const X0 = (C - 1) * 0.75 * R, Y0 = ((Rw - 1) * H + H / 2) / 2;
     const A = X0 - R * 0.5, B = Y0 - H * 0.3;
-    const edge = (t) => (0.94 + 0.04 * Math.cos(2 * t + 0.9) + 0.035 * Math.sin(3 * t + 0.4)
-      + 0.03 * Math.cos(5 * t + 1.1) + 0.02 * Math.sin(7 * t + 2.3)) / 1.07;
+    const ph = [0, 0, 0, 0].map(() => rnd() * TAU);
+    const edge = (t) => (0.94 + 0.04 * Math.cos(2 * t + ph[0]) + 0.035 * Math.sin(3 * t + ph[1])
+      + 0.03 * Math.cos(5 * t + ph[2]) + 0.02 * Math.sin(7 * t + ph[3])) / 1.07;
     const polar = (x, y) => { const u = (x - X0) / A, v = (y - Y0) / B; return [Math.hypot(u, v), Math.atan2(v, u)]; };
     const inside = (x, y, margin = 0) => { const [d, t] = polar(x, y); return d <= edge(t) - margin; };
     const land = new Set();
@@ -102,22 +112,40 @@
     const size = { cols: C, rows: Rw, on };
     const nb = (c, r) => neighbors(c, r, size);
     const all = [...land].map((k) => k.split(",").map(Number));
-    const nearest = (x, y) => all.reduce((b, q) => (Math.hypot(px(...q)[0] - x, px(...q)[1] - y) < Math.hypot(px(...b)[0] - x, px(...b)[1] - y) ? q : b));
+    const dist = (q, x, y) => { const [a, b] = px(...q); return Math.hypot(a - x, b - y); };
 
-    // Basen: links/rechts (1, 2) und oben/unten (3, 4), je gleich weit von der Mitte
-    const dx = Math.min(edge(0), edge(Math.PI)) * A - 4 * H, dy = Math.min(edge(Math.PI / 2), edge(-Math.PI / 2)) * B - 4 * H;
-    const starts = [nearest(X0 - dx, Y0), nearest(X0 + dx, Y0), nearest(X0, Y0 - dy), nearest(X0, Y0 + dy)];
-    const sp = starts.map((s) => px(...s));
+    // Basen auf einem Kreis um die Mitte: Radius = kürzester Weg zur Küste minus Rand
+    let coastMin = Infinity;
+    for (let i = 0; i < 180; i++) {
+      const a = (i / 180) * TAU;
+      let r = 0;
+      while (inside(X0 + Math.cos(a) * r, Y0 + Math.sin(a) * r)) r += H / 4;
+      coastMin = Math.min(coastMin, r);
+    }
+    const rho = coastMin - 4 * H;
+    const th0 = rnd() * TAU;
+    // Reihenfolge der Plätze: jeder neue Spieler so weit weg wie möglich von den bisherigen
+    // (bei 2 Spielern sitzen sie sich gegenüber)
+    const ring = Array.from({ length: N }, (_, i) => th0 + (TAU * i) / N);
+    const angles = [ring[0]];
+    while (angles.length < N) {
+      const gap = (a) => Math.min(...angles.map((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))));
+      angles.push(ring.filter((a) => !angles.includes(a)).reduce((b, a) => (gap(a) > gap(b) + 1e-9 ? a : b)));
+    }
+    const bp = angles.map((a) => [X0 + Math.cos(a) * rho, Y0 + Math.sin(a) * rho]);
 
-    // Deko: See in der Mitte, Flüsse schlängeln sich von dort schräg zur Küste
-    const lakes = [[X0, Y0, 2.6 * H, 1.9 * H]];
+    // Deko: runder See in der Mitte, Flüsse schlängeln sich von dort zwischen den Basen zur Küste
+    const lr = (2.2 + rnd() * 0.6) * H * Math.sqrt(sc);
+    const lakes = [[X0, Y0, lr * 1.15, lr]];
     const rivers = [];
-    for (const base of [-0.65, 0.62, Math.PI - 0.6, Math.PI + 0.66]) {
-      const ph = rnd() * 6, ph2 = rnd() * 6;
-      let x = X0 + Math.cos(base) * 2.2 * H, y = Y0 + Math.sin(base) * 1.6 * H;
+    const amp = Math.min(0.6, (0.85 * Math.PI) / N);
+    for (let i = 0; i < N; i++) {
+      const base = ring[i] + Math.PI / N + (rnd() * 2 - 1) * 0.15 * (Math.PI / N);
+      const p1 = rnd() * 6, p2 = rnd() * 6;
+      let x = X0 + Math.cos(base) * lr * 0.9, y = Y0 + Math.sin(base) * lr * 0.9;
       const pts = [[x, y]];
-      for (let s = 0; s < 400; s++) {
-        const h = base + 0.45 * Math.sin(s * 0.11 + ph) + 0.25 * Math.sin(s * 0.29 + ph2);
+      for (let s = 0; s < 400 * sc; s++) {
+        const h = base + amp * Math.sin(s * 0.11 + p1) + amp * 0.55 * Math.sin(s * 0.29 + p2);
         x += Math.cos(h) * 0.5 * H; y += Math.sin(h) * 0.5 * H;
         pts.push([x, y]);
         if (!inside(x, y, -0.01)) break;
@@ -146,8 +174,7 @@
         if (last && !isNb(last, q)) {
           // Lücke: gemeinsamen Nachbarn einfügen, der am nächsten an der Linie liegt
           const mx = (px(...last)[0] + px(...q)[0]) / 2, my = (px(...last)[1] + px(...q)[1]) / 2;
-          const mid = nb(...last).filter((x) => isNb(x, q))
-            .sort((a, b) => Math.hypot(px(...a)[0] - mx, px(...a)[1] - my) - Math.hypot(px(...b)[0] - mx, px(...b)[1] - my))[0];
+          const mid = nb(...last).filter((x) => isNb(x, q)).sort((a, b) => dist(a, mx, my) - dist(b, mx, my))[0];
           if (mid && !lakeSet.has(key(...mid))) chain.push(mid);
         }
         chain.push(q);
@@ -172,37 +199,62 @@
     // Felder unter Fluss und See bleiben frei von Rohstoffen (Deko soll nichts verdecken)
     const wet = new Set([...lakeSet, ...riverCells]);
 
+    // Basis-Feld: das nächste trockene Feld (auch die Nachbarn trocken) am Zielpunkt
+    const dry = (q) => !wet.has(key(...q)) && nb(...q).every((n) => !wet.has(key(...n)));
+    const starts = bp.map(([x, y]) => all.filter(dry).reduce((b, q) => (dist(q, x, y) < dist(b, x, y) ? q : b)));
+    const sp = starts.map((s) => px(...s));
+
     const used = new Map();
     const near = (c, r) => nb(c, r).some(([a, b]) => used.has(key(a, b)));
     const free = (c, r) => !wet.has(key(c, r)) && !used.has(key(c, r)) && !near(c, r) && sp.every(([x, y]) => Math.hypot(px(c, r)[0] - x, px(c, r)[1] - y) > 2.5 * H);
     // Runde Gruppe um (x, y): die n nächsten freien Felder, nur wenn sie kompakt bleibt
-    function blob(type, n, x, y) {
-      if (!inside(x, y, (2.5 * H) / B)) return false;
+    function find(n, x, y) {
+      if (!inside(x, y, (2.5 * H) / B)) return null;
       const maxD = (Math.sqrt(n) + 1.2) * H;
-      const got = all.map((q) => [q, Math.hypot(px(...q)[0] - x, px(...q)[1] - y)])
+      const got = all.map((q) => [q, dist(q, x, y)])
         .filter(([, d]) => d <= maxD).sort((a, b) => a[1] - b[1])
         .filter(([q]) => free(...q)).slice(0, n);
-      if (got.length < n) return false;
-      // Nachbarn innerhalb der Gruppe zählen nicht als „zu nah“: erst prüfen, dann setzen
-      for (const [q] of got) used.set(key(...q), type);
+      return got.length < n ? null : got.map(([q]) => q);
+    }
+    // Eine Gruppe für alle Spieler zugleich: pick(p, versuch) liefert je Spieler einen Ort.
+    // Jeder Spieler sucht für sich (eigene Richtung, gleicher Abstand); findet einer keinen
+    // Platz, wird die Gruppe bei allen zurückgenommen – so bleibt es fair, sieht aber nicht gleich aus
+    function placeAll(type, n, pick, tries) {
+      const done = [];
+      for (let p = 0; p < N; p++) {
+        let got = null;
+        for (let i = 0; i < tries && !got; i++) got = find(n, ...pick(p, i));
+        if (!got) { for (const g of done) for (const q of g) used.delete(key(...q)); return false; }
+        // Nachbarn innerhalb der Gruppe zählen nicht als „zu nah“: erst prüfen, dann setzen
+        for (const q of got) used.set(key(...q), type);
+        done.push(got);
+      }
       return true;
     }
-    for (const [type, n, u, v] of SIMON_MIDDLE) blob(type, n, X0 + u * A, Y0 + v * B);
-    // Jede Basis: gleiche Gruppen im gleichen Abstand, Richtung je Basis eigen (Richtung Inselmitte gestreut)
-    for (const [type, n, d] of SIMON_KIT) {
-      for (let p = 0; p < 4; p++) {
-        const [sx, sy] = sp[p], toMid = Math.atan2(Y0 - sy, X0 - sx);
-        const a0 = toMid + (rnd() * 2 - 1) * 1.35;
-        let ok = false;
-        for (let i = 0; i < 40 && !ok; i++) {
-          const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.13;
-          ok = blob(type, n, sx + Math.cos(a) * d * H, sy + Math.sin(a) * d * H);
-        }
-      }
+    const amount = (n) => Math.max(2, Math.round(n * resF * (1 + (sc - 1) * 0.3)));
+    // Mitte: gleicher Abstand zur Inselmitte, Winkel je Spieler leicht verschoben
+    const jit = Math.min(0.35, Math.PI / N / 2);
+    for (const [type, n, f, w] of SIMON_MIDDLE) {
+      placeAll(type, amount(n), (p, i) => {
+        const a = angles[p] + w * (Math.PI / N) + (rnd() * 2 - 1) * jit;
+        const ff = f + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.03;
+        return [X0 + Math.cos(a) * rho * ff, Y0 + Math.sin(a) * rho * ff];
+      }, 14);
+    }
+    // Jede Basis: gleiche Gruppen im gleichen Abstand, die Richtung würfelt jede Basis selbst
+    // Größere Karten: mehr Gruppen (Fläche wächst mit sc²), die weiteren Runden etwas weiter verteilt
+    const dScale = 1 + (sc - 1) * 0.6;
+    const passes = Math.max(1, Math.round(sc * sc));
+    for (let pass = 0; pass < passes; pass++) for (const [type, n, d0] of SIMON_KIT) {
+      const d = (pass ? d0 * (0.75 + 0.3 * pass) + 2 : d0) * dScale * H;
+      placeAll(type, amount(n), (p, i) => {
+        const h = angles[p] + Math.PI + (rnd() * 2 - 1) * (i < 20 ? 1.9 : 1.35); // grob Richtung Inselmitte
+        return [bp[p][0] + Math.cos(h) * d, bp[p][1] + Math.sin(h) * d];
+      }, 40);
     }
 
     const coast = Array.from({ length: 160 }, (_, i) => {
-      const a = (i / 160) * Math.PI * 2;
+      const a = (i / 160) * TAU;
       const e = edge(a);
       return [X0 + Math.cos(a) * (e * A + R * 1.15), Y0 + Math.sin(a) * (e * B + R * 1.15)];
     });
@@ -366,6 +418,18 @@
           </g>
           <polygon points="${UNIT_HEX}" fill="none" stroke="${tile.edge}" stroke-width=".09"/>
         </g>`;
+      // Simon: randlose Varianten, damit gleiche Nachbarfelder zu einer Fläche verschmelzen
+      // (den Rand zeichnet dann jedes Feld nur an Kanten zu anderen Feldern)
+      if (a3) {
+        d += `<g id="lg-tilej-${name}"><g clip-path="url(#lg-hex)">
+            <polygon points="${UNIT_HEX}" fill="${tile.base}"/>${tile.art}</g></g>`;
+        if (iso) d += `<g id="lg-iso-groundj-${name}">
+            <polygon points="${isoHex}" transform="translate(0 .09)" fill="${tile.rim || tile.edge}"/>
+            <g clip-path="url(#lg-hex-iso)">
+              <polygon points="${isoHex}" fill="${tile.base}"/>
+              <g transform="scale(1 ${t})">${tile.ground || tile.art}</g>
+            </g></g>`;
+      }
       // Schräg liegende 3D-Kachel (Boden) + aufrechte 3D-Objekte (Bäume, Berge, Schafe …)
       if (iso && a3) {
         d += `<g id="lg-iso-ground-${name}">
@@ -380,6 +444,7 @@
           </g>
           <g id="lg-iso-prop-${name}">${tile.prop || ""}</g>`;
       }
+      for (const [k, art] of Object.entries(window.LucaArt3D.items || {})) d += `<g id="lg-iso-item-${k}">${art}</g>`;
     }
     return `<defs>${d}</defs>`;
   }
@@ -393,6 +458,17 @@
     h: (m.rows * H + H / 2 + 2 * PAD) * t + (t < 1 ? R * 2.4 : 0),
   });
 
+  // Zusammenhängende Felder einer Sorte bekommen eine gemeinsame 3D-Ansicht:
+  // Berge, Lehm und Kohle ein großes Objekt, Wald/Weide/Weizen werden über die ganze Fläche verteilt
+  const BIG_PROPS = new Set(["stein", "eisen", "lehm", "kohle"]);
+  // Sorte -> Rasterabstand (x, y in R), Wahrscheinlichkeit, Größe, Einzelteile
+  const SPREAD_PROPS = {
+    holz: { dx: 0.6, dy: 0.5, p: 0.95, s: [0.95, 1.3], items: ["tree"] },
+    weizen: { dx: 0.42, dy: 0.36, p: 1, s: [0.9, 1.05], items: ["wheat"], extra: "hay" },
+    schafe: { dx: 0.85, dy: 0.72, p: 0.7, s: [0.95, 1.1], items: ["sheep", "sheepL"] },
+  };
+  // fester Zufall je Punkt (alle Spieler sehen dasselbe)
+  const hash01 = (a, b, k = 0) => { let h = Math.imul(a * 73856093 ^ b * 19349663 ^ k * 83492791, 0x27d4eb2d); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   function boardSvg(m, iso) {
     const t = iso ? ISO_TILT : 1;
     const isSimonMap = m.id === "simon";
@@ -407,7 +483,32 @@
     const solid = (list, fill, stroke) =>
       list.map(([c, r]) => `<polygon points="${hexPoints(...pos(c, r), R, t)}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke"/>`).join("");
 
-    const tileEls = m.tiles
+    // Simon: Felder derselben Sorte hängen zusammen (randlos, Rand nur an Außenkanten)
+    const joinTiles = isSimonMap && !!window.LucaArt3D;
+    const typeAt = new Map(m.tiles.map((x) => [x.col + "," + x.row, x.type]));
+    const tileEdges = (col, row, type) => {
+      const [cx, cy] = center(col, row);
+      let d = "";
+      for (let i = 0; i < 6; i++) {
+        const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3, am = a0 + Math.PI / 6;
+        const n = type && cellAt(cx + Math.cos(am) * H, cy + Math.sin(am) * H, m);
+        if (n && typeAt.get(n.join(",")) === type) continue;
+        d += `M${Math.cos(a0).toFixed(3)} ${(Math.sin(a0) * t).toFixed(3)}L${Math.cos(a1).toFixed(3)} ${(Math.sin(a1) * t).toFixed(3)}`;
+      }
+      return d;
+    };
+    const tileEls = joinTiles
+      ? [...m.tiles]
+          .sort((a, b) => center(a.col, a.row)[1] - center(b.col, b.row)[1])
+          .map(({ col, row, type }) => {
+            const [x, y] = pos(col, row);
+            const href = useIso3d ? `#lg-iso-groundj-${type}` : `#lg-tilej-${type}`;
+            const art = (window.LucaArt3D.tiles || {})[type] || {};
+            return `<g class="lg-tile" data-key="${col},${row}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(R * 1.015).toFixed(2)})"><title>${NAMES[type]}</title>`
+              + `<use href="${href}"/><path class="lg-tile-edge" d="${tileEdges(col, row, type)}" data-full="${tileEdges(col, row, null)}" fill="none" stroke="${art.edge || "#333"}" stroke-width="${iso ? ".065" : ".08"}" stroke-linecap="round"/></g>`;
+          })
+          .join("")
+      : m.tiles
       .map(({ col, row, type }) => {
         const [x, y] = pos(col, row);
         const href = useIso3d ? `#lg-iso-ground-${type}` : `#lg-tile-${type}`;
@@ -417,12 +518,89 @@
       .join("");
 
     // Aufrechte 3D-Objekte der Rohstoff-Felder (nach Y sortiert für echte Tiefenwirkung)
+    // Zusammenhängende Berge (Stein, Eisen) werden ein großer Berg statt vieler kleiner:
+    // ein vergrößertes 3D-Objekt in der Mitte der Gruppe, nur ganz außen bleiben kleine Ausläufer
+    const bigs = [], under = new Map(); // under: Feld -> Index des großen Bergs
+    if (useIso3d) {
+      const seen = new Set();
+      for (const tile of m.tiles) {
+        const k0 = tile.col + "," + tile.row;
+        if (!(BIG_PROPS.has(tile.type) || SPREAD_PROPS[tile.type]) || seen.has(k0)) continue;
+        const group = [], todo = [[tile.col, tile.row]];
+        seen.add(k0);
+        while (todo.length) {
+          const q = todo.pop();
+          group.push(q);
+          for (const n of neighbors(q[0], q[1], m)) {
+            const k = n.join(",");
+            if (!seen.has(k) && typeAt.get(k) === tile.type) { seen.add(k); todo.push(n); }
+          }
+        }
+        if (group.length < 2) continue;
+        const pts = group.map((q) => pos(...q));
+        const x = pts.reduce((a, p) => a + p[0], 0) / pts.length, y = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+        const i = bigs.length;
+        const cellKeys = group.map((q) => q.join(","));
+        const spread = SPREAD_PROPS[tile.type];
+        if (spread) {
+          // Einzelteile auf einem durchgehenden Raster (in Kartenkoordinaten), damit Bäume, Halme
+          // und Schafe über die Feldgrenzen weiterlaufen; nur dort, wo ringsum dieselbe Sorte ist
+          const inG = new Set(cellKeys);
+          const isIn = (wx, wy) => { const q = cellAt(wx, wy, m); return !!q && inG.has(q.join(",")); };
+          const xs = group.map((q) => center(...q)[0]), ys = group.map((q) => center(...q)[1]);
+          const gx = spread.dx * R, gy = spread.dy * R, pad = R * 0.2;
+          let items = [];
+          for (let iy = Math.floor((Math.min(...ys) - H) / gy); iy * gy <= Math.max(...ys) + H; iy++) {
+            for (let ix = Math.floor((Math.min(...xs) - R) / gx); ix * gx <= Math.max(...xs) + R; ix++) {
+              if (hash01(ix, iy, 1) > spread.p) continue;
+              const wx = (ix + (iy % 2 ? 0.5 : 0) + (hash01(ix, iy, 2) - 0.5) * 0.6) * gx;
+              const wy = (iy + (hash01(ix, iy, 3) - 0.5) * 0.6) * gy;
+              if (![[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]].every(([a, b]) => isIn(wx + a, wy + b))) continue;
+              const sc = spread.s[0] + (spread.s[1] - spread.s[0]) * hash01(ix, iy, 4);
+              const it = spread.items[Math.floor(hash01(ix, iy, 5) * spread.items.length)];
+              items.push([wx, wy * t, sc, it]);
+            }
+          }
+          // Heuballen: etwa einer auf vier Felder, auf einem Feld der Gruppe
+          if (spread.extra) group.forEach((q, j) => {
+            if (j % 4 !== 1) return;
+            const [wx, wy] = center(...q);
+            items = items.filter(([a, b]) => Math.hypot(a - wx, (b - wy * t) / t) > R * 0.5);
+            items.push([wx, wy * t, 1, spread.extra]);
+          });
+          items.sort((a, b) => a[1] - b[1]);
+          bigs.push({ type: tile.type, x, y, cells: cellKeys, items });
+          cellKeys.forEach((k) => under.set(k, i));
+          continue;
+        }
+        const f = Math.min(2.8, 0.55 + 0.6 * Math.sqrt(group.length));
+        bigs.push({ type: tile.type, x, y, f, cells: cellKeys });
+        group.forEach((q, j) => {
+          const [px, py] = pts[j];
+          if (Math.hypot(px - x, (py - y) / t) < f * R * 0.8) under.set(q.join(","), i);
+        });
+      }
+    }
     const propEls = useIso3d
-      ? [...m.tiles]
-          .map((tile) => ({ ...tile, p: pos(tile.col, tile.row) }))
+      ? [
+          ...m.tiles.map((tile) => ({ ...tile, p: pos(tile.col, tile.row) })),
+          ...bigs.map((b, i) => ({ big: i, type: b.type, p: [b.x, b.y] })),
+        ]
           .sort((a, b) => a.p[1] - b.p[1])
-          .map(({ col, row, type, p: [x, y] }) =>
-            `<use class="lg-tile-prop" data-key="${col},${row}" data-y="${y.toFixed(2)}" href="#lg-iso-prop-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(R * 0.96).toFixed(2)})" pointer-events="none"><title>${NAMES[type]}</title></use>`)
+          .map(({ col, row, type, big, p: [x, y] }) => {
+            if (big != null) {
+              const b = bigs[big];
+              if (b.items) {
+                const sc = R * 0.96;
+                return `<g class="lg-tile-prop lg-big-prop" data-big="${big}" data-href="#lg-iso-prop-${type}" data-cells="${b.cells.join(" ")}" data-y="${y.toFixed(2)}" pointer-events="none"><title>${NAMES[type]}</title>`
+                  + b.items.map(([ix, iy, s, it]) => `<use href="#lg-iso-item-${it}" transform="translate(${ix.toFixed(1)} ${iy.toFixed(1)}) scale(${(sc * s).toFixed(2)})"/>`).join("") + `</g>`;
+              }
+              return `<use class="lg-tile-prop lg-big-prop" data-big="${big}" data-href="#lg-iso-prop-${type}" data-cells="${b.cells.join(" ")}" data-y="${y.toFixed(2)}" href="#lg-iso-prop-${type}" transform="translate(${x.toFixed(2)} ${(y - 0.3 * R * (b.f - 1) * t).toFixed(2)}) scale(${(R * 0.96 * b.f).toFixed(2)})" pointer-events="none"><title>${NAMES[type]}</title></use>`;
+            }
+            const k = col + "," + row;
+            const hide = under.has(k) ? ` display="none" data-under="${under.get(k)}"` : "";
+            return `<use class="lg-tile-prop" data-key="${k}"${hide} data-y="${y.toFixed(2)}" href="#lg-iso-prop-${type}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(R * 0.96).toFixed(2)})" pointer-events="none"><title>${NAMES[type]}</title></use>`;
+          })
           .join("")
       : "";
 
@@ -516,8 +694,9 @@
 
   // ---------- Ansicht + Zoom ----------
   // mapId: "classic" (25×25 mit Markt) oder "simon" (große 3D-Insel, Age-of-Empires-Ansicht)
-  function create(root, mapId = "classic") {
-    const m = MAPS()[mapId] || CLASSIC;
+  // opts (nur Simon): { seed, size, players, res } aus dem Spielstand
+  function create(root, mapId = "classic", opts) {
+    const m = mapId === "simon" ? simonFor(opts) : CLASSIC;
     const isSimonMap = m.id === "simon";
     let iso = false;
     if (isSimonMap) {
@@ -544,6 +723,7 @@
     let layers = {}, hoverEl = null, selEl = null, shroudEl = null, unseenEl = null;
     const tileEls = new Map();
     const propEls = new Map();
+    let bigEls = [];
     const hexPaths = new Map(); // key -> "M...Z" für blitzschnellen Nebel-Neuaufbau
     const pieces = new Map();
     let selected = null;
@@ -609,7 +789,8 @@
       const x0 = view.cx - vw / 2 - mg, x1 = view.cx + vw / 2 + mg;
       const y0 = view.cy - vh / 2 - mg, y1 = view.cy + vh / 2 + mg * 1.5;
       for (const it of cullList) {
-        const on = it.x > x0 && it.x < x1 && it.y > y0 && it.y < y1;
+        const r = it.r || 0;
+        const on = it.x > x0 - r && it.x < x1 + r && it.y > y0 - r && it.y < y1 + r;
         if (on !== it.on) { it.on = on; it.el.classList.toggle("lg-cull", !on); }
       }
     }
@@ -647,7 +828,8 @@
       propEls.clear();
       pieces.clear();
       layers.tiles.querySelectorAll(".lg-tile").forEach((el) => tileEls.set(el.dataset.key, el));
-      layers.pieces.querySelectorAll(".lg-tile-prop").forEach((el) => propEls.set(el.dataset.key, el));
+      bigEls = [...layers.pieces.querySelectorAll(".lg-big-prop")];
+      layers.pieces.querySelectorAll(".lg-tile-prop:not(.lg-big-prop)").forEach((el) => propEls.set(el.dataset.key, el));
       hexPaths.clear();
       const t = tilt();
       for (const c of cells.values()) {
@@ -672,6 +854,15 @@
         for (const [k, el] of [...tileEls, ...propEls]) {
           const c = cells.get(k);
           if (c) { const [x, y] = pos(c.col, c.row); cullList.push({ el, x, y, on: true }); }
+        }
+        // große Berge: Mittelpunkt der Gruppe (Kamera-Koordinaten ohne Neigung)
+        for (const el of bigEls) {
+          const ks = el.dataset.cells.split(" ").map((k) => cells.get(k)).filter(Boolean);
+          const x = ks.reduce((a, c) => a + pos(c.col, c.row)[0], 0) / ks.length;
+          const y = ks.reduce((a, c) => a + pos(c.col, c.row)[1], 0) / ks.length;
+          // große Flächen: erst ausblenden, wenn die ganze Gruppe draußen ist
+          const r = Math.max(0, ...ks.map((c) => Math.hypot(pos(c.col, c.row)[0] - x, pos(c.col, c.row)[1] - y)));
+          cullList.push({ el, x, y, r, on: true });
         }
         scheduleBake(800); // im Voraus backen, damit Rauszoomen sofort flüssig ist
       }
@@ -916,6 +1107,7 @@
         unseenEl.setAttribute("d", "");
         for (const el of tileEls.values()) { el.style.display = ""; el.classList.remove("lg-shrouded"); }
         for (const el of propEls.values()) { el.style.display = ""; el.classList.remove("lg-shrouded"); }
+        for (const el of bigEls) { el.style.display = ""; el.classList.remove("lg-shrouded"); }
         return;
       }
       const unseen = [], shroud = [];
@@ -938,6 +1130,16 @@
         const v = visArr[c.col * rows + c.row];
         el.style.display = v === 0 ? "none" : "";
         el.classList.toggle("lg-shrouded", v === 1);
+      }
+      // großer Berg: sichtbar, sobald ein Feld der Gruppe aufgedeckt ist; hell nur, wenn eins gerade gesehen wird
+      for (const el of bigEls) {
+        let best = 0;
+        for (const k of el.dataset.cells.split(" ")) {
+          const c = cells.get(k);
+          if (c) best = Math.max(best, visArr[c.col * rows + c.row]);
+        }
+        el.style.display = best === 0 ? "none" : "";
+        el.classList.toggle("lg-shrouded", best === 1);
       }
     }
 
@@ -977,6 +1179,7 @@
       cells,
       cell,
       mapId: m.id,
+      mapKey: m.key || m.id,
       starts: m.starts || null,
       cols: m.cols,
       rows: m.rows,
@@ -1033,15 +1236,40 @@
         const useIso3d = iso && isSimonMap && !!window.LucaArt3D;
         const el = tileEls.get(c.key);
         if (el) {
-          const href = useIso3d ? `#lg-iso-ground-${t}` : `#lg-tile-${t}`;
-          if (el.getAttribute("href") !== href) { el.setAttribute("href", href); markDirty(); }
+          const joined = el.tagName.toLowerCase() === "g";
+          const u = joined ? el.querySelector("use") : el;
+          const href = joined ? (useIso3d ? `#lg-iso-groundj-${t}` : `#lg-tilej-${t}`) : (useIso3d ? `#lg-iso-ground-${t}` : `#lg-tile-${t}`);
+          if (u.getAttribute("href") !== href) {
+            u.setAttribute("href", href); markDirty();
+            // umgewandeltes Feld (z. B. Wüste) gehört nicht mehr zur Gruppe: voller Rand
+            const e = joined && el.querySelector(".lg-tile-edge");
+            if (e) {
+              e.dataset.join ??= e.getAttribute("d");
+              e.setAttribute("d", t === c.type ? e.dataset.join : e.dataset.full);
+              const col = ((window.LucaArt3D || {}).tiles || {})[t]?.edge;
+              if (col) e.setAttribute("stroke", col);
+            }
+          }
           const title = el.querySelector("title");
           if (title) title.textContent = t === "wueste" ? "Wüste (abgeerntet)" : (NAMES[t] || NAMES[c.type]);
         }
         const pr = propEls.get(c.key);
         if (pr) {
           const href = `#lg-iso-prop-${t}`;
-          if (pr.getAttribute("href") !== href) { pr.setAttribute("href", href); markDirty(); }
+          if (pr.getAttribute("href") !== href) {
+            pr.setAttribute("href", href); markDirty();
+            // Großer Berg: ist ein Feld der Gruppe abgebaut, zerfällt er wieder in einzelne Berge
+            const big = bigEls.find((b) => b.dataset.cells.split(" ").includes(c.key));
+            if (big) {
+              const ks = big.dataset.cells.split(" ");
+              const whole = ks.every((k) => propEls.get(k)?.getAttribute("href") === big.dataset.href);
+              big.setAttribute("display", whole ? "inline" : "none");
+              for (const k of ks) {
+                const p = propEls.get(k);
+                if (p && p.dataset.under != null) { if (whole) p.setAttribute("display", "none"); else p.removeAttribute("display"); }
+              }
+            }
+          }
           const title = pr.querySelector("title");
           if (title) title.textContent = t === "wueste" ? "Wüste (abgeerntet)" : (NAMES[t] || NAMES[c.type]);
         }
@@ -1122,7 +1350,17 @@
 
   // Karten erst bei Bedarf bauen (Simon-Karte einmal ausrechnen)
   let maps = null;
-  const MAPS = () => (maps ??= { classic: CLASSIC, simon: simonMap() });
+  // Simon-Karten je Einstellung (Seed, Größe, Spieler, Rohstoffe) zwischenspeichern
+  const simonCache = new Map();
+  function simonFor(o = {}) {
+    const k = [o.seed ?? "", o.size || "normal", o.players || 4, o.res || "normal"].join(":");
+    if (!simonCache.has(k)) {
+      if (simonCache.size > 3) simonCache.delete(simonCache.keys().next().value);
+      simonCache.set(k, { ...simonMap(o), key: k });
+    }
+    return simonCache.get(k);
+  }
+  const MAPS = () => (maps ??= { classic: CLASSIC, get simon() { return simonFor(); } });
 
-  window.LucaBoard = { create, center, cellAt, hexPoints, neighbors, MAPS, COLS, ROWS, R, NAMES };
+  window.LucaBoard = { create, simonFor, SIMON_SIZES, SIMON_RES, center, cellAt, hexPoints, neighbors, MAPS, COLS, ROWS, R, NAMES };
 })();

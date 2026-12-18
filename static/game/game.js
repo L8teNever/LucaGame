@@ -19,13 +19,17 @@
 (() => {
   const { COLS, ROWS, R, NAMES, hexPoints } = window.LucaBoard;
 
-  // Höchstens 4 Spieler, jeder in einer Ecke. Die ersten beiden sitzen
-  // schräg gegenüber.
+  // Klassisch: höchstens 4 Spieler, jeder in einer Ecke, die ersten beiden schräg
+  // gegenüber. Simon: bis zu 8 Spieler, Basen kommen von der Karte (board.starts).
   const SLOTS = [
     { corner: [0, 0], color: "#d93030", light: "#fde8e8", name: "Rot" },
     { corner: [1, 1], color: "#2563eb", light: "#e3ecfd", name: "Blau" },
     { corner: [1, 0], color: "#16a34a", light: "#e3f6e9", name: "Grün" },
     { corner: [0, 1], color: "#d99a06", light: "#fdf3d8", name: "Gelb" },
+    { color: "#9333ea", light: "#f1e6fd", name: "Lila" },
+    { color: "#0891b2", light: "#dff4f9", name: "Türkis" },
+    { color: "#ea580c", light: "#fdeadb", name: "Orange" },
+    { color: "#db2777", light: "#fce4ef", name: "Pink" },
   ];
   // Größe der aktuellen Karte (Klassisch 25×25, Simon 110×72 als Insel)
   const sizeOf = (board) => [board.cols || COLS, board.rows || ROWS];
@@ -563,6 +567,8 @@
   function normalize(st) {
     st.mode ??= "classic";
     st.fog = isSimon(st) ? !!st.fog : false;
+    // Simon-Karte: alte Spielstände ohne Einstellungen bekommen die frühere Standard-Karte
+    if (isSimon(st)) st.map ??= { seed: 20261217, size: "normal", res: "normal", players: 4 };
     st.actions ??= maxActions(st, st.turn);
     st.used ??= [];
     st.moved ??= [];
@@ -630,7 +636,8 @@
     for (const e of emails) {
       if (st.players[e]) continue;
       const used = Object.values(st.players).map((p) => p.slot);
-      const slot = SLOTS.findIndex((_, i) => !used.includes(i));
+      const maxSlots = board.starts ? board.starts.length : 4;
+      const slot = SLOTS.findIndex((_, i) => i < maxSlots && !used.includes(i));
       if (slot < 0) continue; // voll
       st.players[e] = { slot };
       st.order.push(e);
@@ -1599,6 +1606,13 @@
             try { const f = localStorage.getItem("lg-simon-fog"); if (f !== null) fog = f === "1"; } catch {}
           }
           st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode, fog };
+          if (mode === "simon") {
+            // Jedes Spiel eine neue Zufallskarte, Basen für alle, die gerade in der Lobby sind
+            let size = "normal", res = "normal";
+            try { size = localStorage.getItem("lg-simon-size") || size; res = localStorage.getItem("lg-simon-res") || res; } catch {}
+            const players = Math.max(2, Math.min(8, ctx.players.length));
+            st.map = { seed: (Math.random() * 2 ** 31) | 0, size, res, players };
+          }
         }
         normalize(st);
         useMap(st);
@@ -1659,9 +1673,11 @@
       // Passt die Karte nicht zum Spielmodus, das Brett neu aufbauen
       function useMap(st) {
         const id = st?.mode === "simon" ? "simon" : "classic";
-        if (board.mapId === id) return;
+        const o = id === "simon" ? st.map : undefined;
+        const k = o ? [o.seed ?? "", o.size || "normal", o.players || 4, o.res || "normal"].join(":") : id;
+        if (board.mapKey === k) return;
         board.destroy();
-        board = window.LucaBoard.create(stage, id);
+        board = window.LucaBoard.create(stage, id, o);
         stage.append(info, menu);
         drawn.clear();
         bindBoard();
