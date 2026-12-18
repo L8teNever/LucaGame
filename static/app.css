@@ -397,9 +397,15 @@ dialog input:focus { border-color: var(--accent); }
 /* Simon 3D-Insel & Nebel des Krieges */
 .lg-board-root.lg-simon-board { background: #163d5c; }
 .lg-board .lg-layer-fog { pointer-events: none; }
-.lg-board .lg-fog-unseen { fill: #101722; stroke: #101722; stroke-width: 4; stroke-linejoin: round; }
-.lg-board .lg-fog-shroud { fill: rgba(12, 18, 28, .48); stroke: rgba(12, 18, 28, .28); stroke-width: 1; }
-.lg-board .lg-shrouded { filter: brightness(.58) saturate(.55); opacity: .92; }
+/* Nebel ohne Rand: ein Rand über tausende Sechsecke kostet beim Verschieben sehr viel Leistung */
+.lg-board .lg-fog-unseen { fill: #101722; stroke: none; }
+.lg-board .lg-fog-shroud { fill: rgba(12, 18, 28, .48); stroke: none; }
+.lg-board .lg-piece.lg-shrouded { filter: brightness(.58) saturate(.55); opacity: .92; }
+/* Felder im Nebel dunkelt schon die Nebel-Ebene ab – ein Filter auf hunderten Feldern würde ruckeln */
+/* Leistung (Simon): Felder außerhalb des Bildes ausblenden; weit weg zeigt ein fertiges Bild die Karte */
+.lg-board .lg-cull { display: none; }
+.lg-board.lg-rastered .lg-island, .lg-board.lg-rastered .lg-grid, .lg-board.lg-rastered .lg-deco,
+.lg-board.lg-rastered .lg-layer-tiles, .lg-board.lg-rastered .lg-tile-prop { display: none; }
 
 /* Age-of-Empires Minimap & Kamera-Leiste (Simon) */
 .lg-minimap-wrap {

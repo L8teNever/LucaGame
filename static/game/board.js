@@ -433,7 +433,7 @@
     return `${defs(m.id, iso)}
       ${sea}
       ${island}
-      <path d="${grid}" fill="${gridFill}" stroke="${gridStroke}" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <path class="lg-grid" d="${grid}" fill="${gridFill}" stroke="${gridStroke}" stroke-width="1" vector-effect="non-scaling-stroke"/>
       ${water}
       ${solid(m.marks, markFill, markStroke)}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
@@ -491,6 +491,84 @@
     let hovered = null;
     let lastFog = null;
 
+    // ---------- Leistung (nur Simon): große Karte ohne Ruckeln ----------
+    // Nah dran: echte 3D-Vektorgrafik, aber nur die Felder im Bild (Rest display:none).
+    // Weiter weg: Insel, Raster, Wasser und Rohstoffe als EIN fertiges Bild (wird nur verschoben).
+    // Das Bild entsteht aus dem aktuellen SVG-Stand (inkl. Nebel) und wird bei Änderungen neu gebacken.
+    const raster = { el: null, url: null, gen: 0, res: 1, ready: false, dirty: true, busy: false, on: false, failed: false, timer: 0 };
+    let cullList = [];
+    const rasterRect = () => ({ x: BOUNDS.x - 60, y: BOUNDS.y - 60, w: BOUNDS.w + 120, h: BOUNDS.h + 120 });
+
+    function scheduleBake(ms) {
+      clearTimeout(raster.timer);
+      raster.timer = setTimeout(bakeRaster, ms);
+    }
+    function markDirty() {
+      raster.dirty = true;
+      if (raster.on) scheduleBake(250);
+    }
+    function bakeRaster() {
+      if (!raster.el || raster.failed) return;
+      if (raster.busy) { raster.dirty = true; return; }
+      raster.busy = true;
+      raster.dirty = false;
+      const gen = raster.gen;
+      const r = rasterRect();
+      const pw = Math.round(r.w * raster.res), ph = Math.round(r.h * raster.res);
+      const parts = [...svg.querySelectorAll(":scope > defs, .lg-island, .lg-grid, .lg-deco, .lg-layer-tiles")].map((e) => e.outerHTML).join("");
+      const props = [...layers.pieces.querySelectorAll(".lg-tile-prop")].map((e) => e.outerHTML).join("");
+      const markup = `<svg xmlns="${SVG}" width="${pw}" height="${ph}" viewBox="${r.x} ${r.y} ${r.w} ${r.h}">${parts}<g>${props}</g></svg>`
+        .replace(/<title>[^<]*<\/title>/g, "");
+      const src = URL.createObjectURL(new Blob([markup], { type: "image/svg+xml" }));
+      const fail = () => { URL.revokeObjectURL(src); raster.busy = false; raster.failed = true; updateLod(); };
+      const img = new Image();
+      img.onerror = fail;
+      img.onload = () => {
+        URL.revokeObjectURL(src);
+        if (gen !== raster.gen) { raster.busy = false; return; }
+        try {
+          const cv = document.createElement("canvas");
+          cv.width = pw; cv.height = ph;
+          cv.getContext("2d").drawImage(img, 0, 0, pw, ph);
+          cv.toBlob((b) => {
+            raster.busy = false;
+            if (!b || gen !== raster.gen) return;
+            if (raster.url) URL.revokeObjectURL(raster.url);
+            raster.url = URL.createObjectURL(b);
+            raster.el.setAttribute("href", raster.url);
+            raster.ready = true;
+            updateLod();
+            if (raster.dirty && raster.on) scheduleBake(250);
+          }, "image/webp", 0.92);
+        } catch { fail(); }
+      };
+      img.src = src;
+    }
+    // Nur Felder im sichtbaren Ausschnitt (plus Rand) zeichnen
+    function cull() {
+      const vw = W / view.scale, vh = Hpx / view.scale, mg = R * 3;
+      const x0 = view.cx - vw / 2 - mg, x1 = view.cx + vw / 2 + mg;
+      const y0 = view.cy - vh / 2 - mg, y1 = view.cy + vh / 2 + mg * 1.5;
+      for (const it of cullList) {
+        const on = it.x > x0 && it.x < x1 && it.y > y0 && it.y < y1;
+        if (on !== it.on) { it.on = on; it.el.classList.toggle("lg-cull", !on); }
+      }
+    }
+    // Je nach Zoom: Bild (weit weg) oder Vektor (nah dran)
+    function updateLod() {
+      if (!isSimonMap || !raster.el) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const want = !raster.failed && view.scale * dpr < raster.res * 1.05;
+      if (want && (raster.dirty || !raster.ready) && !raster.busy) scheduleBake(raster.ready ? 250 : 0);
+      const on = want && raster.ready;
+      if (on !== raster.on) {
+        raster.on = on;
+        svg.classList.toggle("lg-rastered", on);
+        raster.el.setAttribute("visibility", on ? "visible" : "hidden");
+      }
+      if (!on) cull();
+    }
+
     function rebuildSvg() {
       BOUNDS = boundsOf(m, tilt());
       svg.innerHTML = boardSvg(m, iso);
@@ -514,10 +592,30 @@
       hexPaths.clear();
       const t = tilt();
       for (const c of cells.values()) {
-        hexPaths.set(c.key, `M${hexPoints(...pos(c.col, c.row), R + 0.45, t)}Z`);
+        hexPaths.set(c.key, `M${hexPoints(...pos(c.col, c.row), R + 1.2, t)}Z`); // etwas größer, damit ohne Rand keine Ritzen bleiben
       }
       if (selected) moveTo(selEl, selected);
       if (hovered) moveTo(hoverEl, hovered);
+      // Leistung: Bild-Ebene anlegen und Liste fürs Ausblenden außerhalb des Bildes
+      raster.gen++;
+      raster.ready = false; raster.dirty = true; raster.on = false; raster.busy = false;
+      svg.classList.remove("lg-rastered");
+      raster.el = null;
+      cullList = [];
+      if (isSimonMap) {
+        const r = rasterRect();
+        raster.res = Math.min(1.5, 4096 / r.w, 4096 / r.h);
+        const im = document.createElementNS(SVG, "image");
+        for (const [k, v] of [["class", "lg-raster"], ["x", r.x], ["y", r.y], ["width", r.w], ["height", r.h],
+          ["preserveAspectRatio", "none"], ["visibility", "hidden"], ["pointer-events", "none"]]) im.setAttribute(k, v);
+        svg.insertBefore(im, $(".lg-island") || $(".lg-grid"));
+        raster.el = im;
+        for (const [k, el] of [...tileEls, ...propEls]) {
+          const c = cells.get(k);
+          if (c) { const [x, y] = pos(c.col, c.row); cullList.push({ el, x, y, on: true }); }
+        }
+        scheduleBake(800); // im Voraus backen, damit Rauszoomen sofort flüssig ist
+      }
     }
 
     const moveTo = (el, c) => {
@@ -637,6 +735,7 @@
         ? `${Math.round((view.scale / fit) * 100)} % · ${iso ? "3D" : "2D"} · Mausrad zoomen, ziehen/Pfeile bewegen, H = Basis`
         : `${Math.round((view.scale / fit) * 100)} % · Mausrad zum Zoomen, ziehen zum Verschieben, klicken zum Auswählen`;
       drawMiniViewport();
+      updateLod();
     }
 
     function resize() {
@@ -749,7 +848,9 @@
     }
 
     function applyFog(visArr) {
-      lastFog = visArr;
+      const same = visArr && lastFog && visArr.length === lastFog.length && visArr.every((v, i) => v === lastFog[i]);
+      lastFog = visArr ? [...visArr] : null;
+      if (!same) markDirty();
       if (!shroudEl || !unseenEl) return;
       if (!visArr) {
         shroudEl.setAttribute("d", "");
@@ -874,14 +975,14 @@
         const el = tileEls.get(c.key);
         if (el) {
           const href = useIso3d ? `#lg-iso-ground-${t}` : `#lg-tile-${t}`;
-          if (el.getAttribute("href") !== href) el.setAttribute("href", href);
+          if (el.getAttribute("href") !== href) { el.setAttribute("href", href); markDirty(); }
           const title = el.querySelector("title");
           if (title) title.textContent = t === "wueste" ? "Wüste (abgeerntet)" : (NAMES[t] || NAMES[c.type]);
         }
         const pr = propEls.get(c.key);
         if (pr) {
           const href = `#lg-iso-prop-${t}`;
-          if (pr.getAttribute("href") !== href) pr.setAttribute("href", href);
+          if (pr.getAttribute("href") !== href) { pr.setAttribute("href", href); markDirty(); }
           const title = pr.querySelector("title");
           if (title) title.textContent = t === "wueste" ? "Wüste (abgeerntet)" : (NAMES[t] || NAMES[c.type]);
         }
