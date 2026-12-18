@@ -29,7 +29,7 @@
   const center = (col, row) => [col * 1.5 * R, row * H + (col % 2 === 0 ? H / 2 : 0)];
 
   // Rohstoff-Felder (Kürzel -> Art). Die Bilder stehen unten in TILE_ART.
-  const TYPES = { W: "weizen", H: "holz", S: "schafe", St: "stein", E: "eisen", K: "kohle" };
+  const TYPES = { W: "weizen", H: "holz", S: "schafe", L: "eisen", St: "stein", E: "eisen", K: "kohle" };
   const NAMES = {
     weizen: "Weizen", holz: "Holz (Wald)", schafe: "Schafe (Fleisch)",
     stein: "Steinmine", eisen: "Eisenmine", kohle: "Kohlemine",
