@@ -61,6 +61,12 @@
         <path d="M-8 8 V-6 H-5 V-3 H-2 V-6 H2 V-3 H5 V-6 H8 V8 Z" fill="${s.light}"/>
         <path d="M-2.5 8 V3 Q0 0 2.5 3 V8" fill="#fff"/>
         <path d="M-5 -1 L5 -11 M5 -1 L-5 -11" stroke-width="1.3"/>`, 1.5),
+    // Stall: Holzhaus mit Satteldach, offenem Tor und Hufeisen
+    stable: (s) => icon(s, `
+        <path d="M-9.5 -2 L0 -10 L9.5 -2" fill="${s.color}" fill-opacity=".35"/>
+        <path d="M-7.5 -2 V8 H7.5 V-2" fill="${s.light}"/>
+        <path d="M-3.5 8 V1 H3.5 V8 M-3.5 1 L3.5 8 M3.5 1 L-3.5 8" fill="#fff" stroke-width="1.1"/>
+        <path d="M-2 -5.5 Q0 -8.5 2 -5.5" fill="none" stroke-width="1.3"/>`, 1.5),
     // Marktplatz: Stand mit gestreiftem Dach
     marketplace: (s) => icon(s, `
         <path d="M-9.5 -3 L-7.5 -9 H7.5 L9.5 -3 Z" fill="${s.color}" fill-opacity=".3"/>
@@ -137,10 +143,15 @@
         <path d="M0 -10.5 V-12.5"/>
         <path d="M-9.5 1.5 H-3.5 V6 Q-6.5 9.5 -9.5 6 Z" fill="${s.color}" fill-opacity=".35"/>
         <path d="M7 -9 V5 M5 3 H9" stroke-width="1.4"/>`, 1.5),
+    // Pferd: Kopf mit Mähne und Ohr
+    horse: (s) => icon(s, `
+        <path d="M-6 9 L-5 -1 L-1 -9 L2 -10 L3 -6 L8 -2 L8 2 L4 3 L2 9 Z" fill="${s.light}"/>
+        <path d="M-1 -9 L-6 -3 L-5 3" fill="none" stroke="${s.color}" stroke-width="2.2"/>
+        <path d="M2 -10 L2.5 -13 L4.2 -9.5" fill="${s.color}"/>
+        <circle cx="3.6" cy="-3.2" r="1" fill="${s.color}"/>`, 1.5),
   };
   // Figuren-Bilder: im Simon-Modus (falls vorhanden) die 3D-Grafik, sonst ART
   // (3D etwas größer und höher, damit die Figur mittig auf dem Feld steht)
-  ART.horse = ART.soldier; ART.stable = ART.barracks; // Pferd/Stall teilen sich die Bilder von Ritter/Kaserne
   const artOf = (board, kind) => {
     const a3 = board.mapId === "simon" && window.LucaArt3D?.pieces[kind];
     return a3 ? (s) => `<g class="lg-a3" transform="translate(0 -4) scale(1.1)">${a3(s)}</g>` : ART[kind];
