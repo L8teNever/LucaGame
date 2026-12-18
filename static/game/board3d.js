@@ -32,11 +32,11 @@
 
   // ---------- Farben ----------
   const GROUND = {
-    gras: 0x76b83c, sand: 0xe2cc8c, weizen: 0xd2b348, holz: 0x4d8e2d, schafe: 0x8ac944, lehm: 0xb0663c,
+    gras: 0x76b83c, sand: 0xe2cc8c, weizen: 0xd2b348, holz: 0x4d8e2d, schafe: 0x8ac944,
     stein: 0x878d94, eisen: 0x626b74, kohle: 0x3b3633, wueste: 0xe3cc8e, mark: 0xb9b2a2, bett: 0x4c7c5c,
   };
   const HEIGHT = {
-    gras: 0.25, sand: 0.16, weizen: 0.27, holz: 0.3, schafe: 0.28, lehm: 0.29, stein: 0.42, eisen: 0.46,
+    gras: 0.25, sand: 0.16, weizen: 0.27, holz: 0.3, schafe: 0.28, stein: 0.42, eisen: 0.46,
     kohle: 0.38, wueste: 0.22, mark: 0.32, bett: -0.32,
   };
   const HL = {
@@ -549,7 +549,6 @@
       }
       MODELS.coal = { mat: still, geo: merge([[ball(0.16), 0x1f1b19, M4(0, 0.09, 0, 1, 0.75, 1)], [ball(0.1), 0x2d2724, M4(0.15, 0.06, 0.06)]]) };
       MODELS.minecart = { mat: still, geo: merge([[box(0.2, 0.1, 0.13), 0x5a4030, M4(0, 0.09)], [box(0.16, 0.05, 0.1), 0x111111, M4(0, 0.16)]]) };
-      MODELS.bricks = { mat: still, geo: merge([[box(0.3, 0.08, 0.18), 0xb3653c, M4(0, 0.04)], [box(0.26, 0.08, 0.16), 0xa15a34, M4(0, 0.12)], [box(0.2, 0.08, 0.14), 0xbd7146, M4(0, 0.2)]]) };
       MODELS.pit = { mat: still, geo: merge([[cyl(0.28, 0.22, 0.03, 8), 0x7a4126, M4(0, 0.01)]]), noShadow: true };
       MODELS.dry = { mat: wind, geo: merge([[cone(0.08, 0.18, 5), 0xa58a52, M4(0, 0.09)]]) };
       for (const [k, md] of Object.entries(MODELS)) md.key = k;
@@ -759,9 +758,6 @@
       } else if (g === "kohle") {
         for (let i = 0, k = Math.max(1, n(4)); i < k; i++) { const [a, b] = spot(i * 7 + 5, 0.55); add("coal", a, b, 0.8 + rnd(i) * 0.6); }
         if (d > 0.5) { const [a, b] = spot(400, 0.4); add("minecart", a, b); }
-      } else if (g === "lehm") {
-        add("pit", x - 0.15, z + 0.1, 1);
-        for (let i = 0, k = Math.max(1, n(2)); i < k; i++) { const [a, b] = spot(i * 9 + 6, 0.5); add("bricks", a, b, 0.9); }
       } else if (g === "wueste") {
         for (let i = 0, k = n(2); i < k; i++) { const [a, b] = spot(i * 11 + 8); add("dry", a, b); }
       } else if (g === "gras") {
@@ -1158,7 +1154,7 @@
     }
 
     // ---------- Minimap ----------
-    const MINI_COL = { weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64", lehm: "#c46d3d", stein: "#9aa0a6", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84" };
+    const MINI_COL = { weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64", stein: "#9aa0a6", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84" };
     const toMini = (x, z) => [((x - mB.x) / mB.w) * MINI_W, ((z - mB.z) / mB.h) * MINI_H];
     function drawMini() {
       if (!miniReady) return;

@@ -182,8 +182,8 @@
   const done = (st, p) => { if (!isSimon(st) || isBuilding(p)) st.used.push(p.id); };
   const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
   const AUTO_STEP = 350; // ms zwischen zwei Automatik-Schritten (damit man zusehen kann)
-  const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen", "kohle"];
-  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen", kohle: "Kohle" };
+  const RES = ["weizen", "holz", "schafe", "stein", "eisen", "kohle"];
+  const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", stein: "Stein", eisen: "Eisen", kohle: "Kohle" };
   const AGES = ["Hüttenzeitalter", "Dörferzeitalter", "Städtezeitalter", "Fabrikzeitalter"];
 
   // Gebäude: ein Dorfbewohner baut sie auf ein freies Feld neben sich.
@@ -191,8 +191,8 @@
   // once = höchstens eins, hp = Haltbarkeit (jeder Treffer eines Fußsoldaten zieht 1 ab).
   const BUILDINGS = {
     village: { cost: { holz: 2, stein: 1 }, age: 0, once: true, hp: 6 },
-    barracks: { cost: { holz: 2, stein: 1, lehm: 1, eisen: 1 }, age: 1, hp: 5 },
-    marketplace: { cost: { holz: 2, stein: 1, lehm: 1, eisen: 1 }, age: 1, once: true, hp: 4 },
+    barracks: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, hp: 5 },
+    marketplace: { cost: { holz: 2, stein: 1, eisen: 2 }, age: 1, once: true, hp: 4 },
     wall: { cost: { stein: 2 }, age: 1, hp: 8 },
     city: { cost: { holz: 4, stein: 2, eisen: 2 }, age: 1, once: true, hp: 10 },
     // Städtezeitalter
@@ -219,7 +219,7 @@
   };
   // Karten: je Gebäude eine eigene Sorte (Markt, Burg, Kirche). Beim Kauf wird eine Karte der Sorte zufällig gezogen.
   const CARDS = {
-    marketplace: { type: "markt", name: "Marktkarte", cost: { eisen: 2, lehm: 1 } },
+    marketplace: { type: "markt", name: "Marktkarte", cost: { eisen: 3 } },
     castle: { type: "burg", name: "Burgkarte", cost: { eisen: 3, schafe: 2, kohle: 2 } },
     church: { type: "kirche", name: "Kirchenkarte", cost: { eisen: 4, schafe: 3, kohle: 3 } },
   };
@@ -597,6 +597,9 @@
     st.used ??= [];
     st.moved ??= [];
     st.inv ??= {};
+    // Lehm gibt es nicht mehr: Bestände und Karten-Felder werden zu Eisen
+    for (const v of Object.values(st.inv)) if (v && "lehm" in v) { v.eisen = (v.eisen || 0) + (v.lehm || 0); delete v.lehm; }
+    for (const f of Object.values(st.fogData || {})) for (const k of Object.keys(f?.tiles || {})) if (f.tiles[k] === "lehm") f.tiles[k] = "eisen";
     st.nextId ??= 1;
     st.news ??= { n: 0, text: "" };
     st.desert ??= [];

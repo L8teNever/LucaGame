@@ -29,10 +29,10 @@
   const center = (col, row) => [col * 1.5 * R, row * H + (col % 2 === 0 ? H / 2 : 0)];
 
   // Rohstoff-Felder (Kürzel -> Art). Die Bilder stehen unten in TILE_ART.
-  const TYPES = { W: "weizen", H: "holz", S: "schafe", L: "lehm", St: "stein", E: "eisen", K: "kohle" };
+  const TYPES = { W: "weizen", H: "holz", S: "schafe", St: "stein", E: "eisen", K: "kohle" };
   const NAMES = {
     weizen: "Weizen", holz: "Holz (Wald)", schafe: "Schafe (Fleisch)",
-    lehm: "Lehm", stein: "Steinmine", eisen: "Eisenmine", kohle: "Kohlemine",
+    stein: "Steinmine", eisen: "Eisenmine", kohle: "Kohlemine",
   };
 
   const CLASSIC_SIZE = { cols: COLS, rows: ROWS };
@@ -76,9 +76,9 @@
   // Basen vom See zur Küste.
   // Rohstoff, Anzahl Felder, Abstand Basis -> Mitte der Gruppe (in Feldern)
   const SIMON_KIT = [
-    ["holz", 6, 4.5], ["weizen", 8, 6.5], ["lehm", 5, 9], ["schafe", 6, 10], ["stein", 5, 12],
+    ["holz", 6, 4.5], ["weizen", 8, 6.5], ["eisen", 5, 9], ["schafe", 6, 10], ["stein", 5, 12],
     ["holz", 7, 14], ["weizen", 10, 16], ["eisen", 5, 18], ["schafe", 5, 19], ["kohle", 4, 20],
-    ["stein", 6, 22], ["lehm", 5, 23], ["holz", 6, 25], ["weizen", 7, 26],
+    ["stein", 6, 22], ["eisen", 5, 23], ["holz", 6, 25], ["weizen", 7, 26],
   ];
   // Gruppen zur Mitte hin, für jeden Spieler gleich: Rohstoff, Felder, Abstand zur Inselmitte
   // (Anteil des Basis-Abstands), Winkel (0 = Richtung eigene Basis, 1 = genau zwischen zwei Basen)
@@ -351,17 +351,6 @@
       art: `<rect x="-1" y="-1" width="2" height=".45" fill="#b7dd72"/>
             ${[[-.38, -.05, 1], [.35, .2, -1], [-.1, .55, 1]].map(([x, y, d]) => sheep(x, y, d)).join("")}`,
     },
-    lehm: {
-      base: "#a65f37", edge: "#5d341f",
-      art: (() => {
-        let s = "";
-        const rows = [[.45, [-.6, -.2, .2]], [.18, [-.4, 0]], [-.09, [-.2]]];
-        for (const [y, xs] of rows)
-          for (const x of xs)
-            s += `<rect x="${x}" y="${y}" width=".38" height=".24" rx=".03" fill="#c9774a" stroke="#7a3f20" stroke-width=".04"/>`;
-        return `<path d="M-1 .75 Q0 .55 1 .75 L1 1 L-1 1Z" fill="#7d4426"/>${s}`;
-      })(),
-    },
     stein: {
       base: "#8a8c8d", edge: "#4a4c4d",
       art: `<polygon points="-1,.8 -.35,-.65 .05,-.2 .35,-.7 1,.8" fill="#a3a5a6"/>
@@ -459,8 +448,8 @@
   });
 
   // Zusammenhängende Felder einer Sorte bekommen eine gemeinsame 3D-Ansicht:
-  // Berge, Lehm und Kohle ein großes Objekt, Wald/Weide/Weizen werden über die ganze Fläche verteilt
-  const BIG_PROPS = new Set(["stein", "eisen", "lehm", "kohle"]);
+  // Berge und Kohle ein großes Objekt, Wald/Weide/Weizen werden über die ganze Fläche verteilt
+  const BIG_PROPS = new Set(["stein", "eisen", "kohle"]);
   // Sorte -> Rasterabstand (x, y in R), Wahrscheinlichkeit, Größe, Einzelteile
   const SPREAD_PROPS = {
     holz: { dx: 0.6, dy: 0.5, p: 0.95, s: [0.95, 1.3], items: ["tree"] },
@@ -696,7 +685,7 @@
   // Farben der Rohstoffe auf der Minimap
   const MINI_COL = {
     weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64",
-    lehm: "#c46d3d", stein: "#9aa0a6", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84",
+    stein: "#9aa0a6", eisen: "#626a75", kohle: "#2b2a2e", wueste: "#d8bf84",
   };
 
   // ---------- Ansicht + Zoom ----------

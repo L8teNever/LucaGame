@@ -26,7 +26,6 @@
     rg("lg3d-coal", "#5b6068", "#1c1e22", "#07080a") +
     rg("lg3d-grass", "#b4dd6c", "#8fbf4a", "#5f9a30") +
     rg("lg3d-wheat", "#f0cf5e", "#dba92e", "#a97a14") +
-    rg("lg3d-clay", "#c9784a", "#a65f37", "#6d3a1e") +
     rg("lg3d-rock", "#9b9d9e", "#797b7d", "#4f5153") +
     rg("lg3d-iron", "#575c63", "#3b3e44", "#1c1e22") +
     rg("lg3d-coalg", "#3b3633", "#26221f", "#0f0d0c") +
@@ -196,28 +195,6 @@
             <path d="M-.9 .05 l.04 -.1 l.04 .1 M.1 -.65 l.04 -.1 l.04 .1 M.8 .3 l.04 -.1 l.04 .1 M-.2 .9 l.04 -.1 l.04 .1" stroke="#4f8a24" stroke-width=".03" fill="none"/>
             <circle cx=".75" cy="-.35" r=".05" fill="#fff"/><circle cx="-.75" cy=".6" r=".04" fill="#ffe36a"/><circle cx=".15" cy=".05" r=".04" fill="#fff"/>
             ${sheep(-0.35, -0.12, 1, 1.15)}${sheep(0.42, 0.18, -1, 1.2)}${sheep(-0.1, 0.62, 1, 1.25)}`,
-    },
-    lehm: {
-      base: "url(#lg3d-clay)", edge: "#5d341f", rim: "#63351d",
-      ground: `<ellipse cx="-.08" cy="-.18" rx=".76" ry=".38" fill="url(#lg3d-pit)"/>
-            <ellipse cx="-.15" cy="-.22" rx=".54" ry=".25" fill="#5c3017"/>
-            <ellipse cx="-.26" cy="-.28" rx=".24" ry=".09" fill="#7a4526" opacity=".8"/>
-            <path d="M-.84 .04 Q-.08 .32 .68 .04" stroke="#d98d5e" stroke-width=".045" fill="none" opacity=".7"/>`,
-      prop: `${shadow(.06, .42, .72, .14, .32)}
-            ${[-.55, -.18, .19].map((x) => slab(x - 0.06, 0.26, 0.35, 0.14, 0.14, "#c9774a")).join("")}
-            ${[-.37, 0].map((x) => slab(x - 0.06, 0.11, 0.35, 0.14, 0.14, "#d1805a")).join("")}
-            ${slab(-.19, -.04, .35, .14, .14, "#dc8f64")}
-            ${slab(.46, -.02, .26, .11, .11, "#c9774a")}${slab(.49, -.13, .26, .11, .11, "#d1805a")}`,
-      art: `<ellipse cx="-.1" cy="-.3" rx=".8" ry=".3" fill="url(#lg3d-pit)"/>
-            <ellipse cx="-.18" cy="-.34" rx=".58" ry=".2" fill="#5c3017"/>
-            <ellipse cx="-.3" cy="-.4" rx=".25" ry=".07" fill="#7a4526" opacity=".8"/>
-            <path d="M-.9 -.12 Q-.1 .12 .7 -.12" stroke="#d98d5e" stroke-width=".04" fill="none" opacity=".7"/>
-            ${shadow(.12, .86, .8, .1, .3)}
-            ${[-.7, -.3, .1, .5].map((x) => slab(x - 0.06, 0.72, 0.36, 0.14, 0.14, "#c9774a")).join("")}
-            ${[-.5, -.1, .3].map((x) => slab(x - 0.06, 0.57, 0.36, 0.14, 0.14, "#d1805a")).join("")}
-            ${[-.3, .1].map((x) => slab(x - 0.06, 0.42, 0.36, 0.14, 0.14, "#c9774a")).join("")}
-            ${slab(-.1, .27, .36, .14, .14, "#d78a60")}
-            ${slab(.62, .1, .3, .12, .12, "#c9774a")}${slab(.66, -.03, .3, .12, .12, "#d1805a")}`,
     },
     stein: {
       base: "url(#lg3d-rock)", edge: "#4a4c4d", rim: "#4d4f52",
