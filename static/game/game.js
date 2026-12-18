@@ -1388,19 +1388,29 @@
         const slot = st.turn ? slotOf(st.turn) : null;
         turnBar.classList.toggle("lg-mine", mine);
         {
-          // Banner: fremder Zug dauerhaft groß, eigener Zug nur kurz
+          // Banner mittig als Animation bei jedem Zugwechsel, verschwindet nach kurzer Zeit, dazu ein kleiner Ton
           const key = `${st.turn}|${st.turnNo}`;
-          if (!st.turn || !st.players[st.turn]) { banner.hidden = true; bannerKey = ""; }
-          else if (key !== bannerKey || !mine) {
-            const isNew = key !== bannerKey;
+          if (!st.turn || !st.players[st.turn]) bannerKey = "";
+          else if (key !== bannerKey) {
             bannerKey = key;
             clearTimeout(bannerTimer);
             banner.style.setProperty("--c", slot ? slot.color : "#999");
             banner.className = "lg-banner " + (mine ? "lg-banner-me" : "lg-banner-other");
             banner.textContent = mine ? "Du bist dran" : `${nameOf(st.turn)} ist dran`;
             banner.hidden = false;
-            if (mine) bannerTimer = setTimeout(() => { banner.hidden = true; }, 1800);
-            else if (isNew) banner.style.animation = "none", void banner.offsetWidth, banner.style.animation = "";
+            void banner.offsetWidth;
+            banner.classList.add("lg-banner-show");
+            bannerTimer = setTimeout(() => { banner.hidden = true; banner.classList.remove("lg-banner-show"); }, 2200);
+            try {
+              const ac = (window.__lgAudio ||= new (window.AudioContext || window.webkitAudioContext)());
+              if (ac.state === "suspended") ac.resume();
+              (mine ? [660, 880] : [520]).forEach((f, i) => {
+                const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.13;
+                o.type = "sine"; o.frequency.value = f;
+                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+                o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.3);
+              });
+            } catch {}
           }
         }
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");

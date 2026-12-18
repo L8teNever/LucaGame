@@ -658,8 +658,7 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg3-hw { font-size: 11px; color: #aeb4c4; line-height: 1.4; word-break: break-word; }
 .lg3-btns { display: flex; gap: 6px; }
 
-.lg-banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; color: #fff; font-weight: 700; text-align: center; background: color-mix(in srgb, var(--c, #666) 82%, #000); border: 2px solid rgba(255,255,255,.55); box-shadow: 0 6px 22px rgba(0,0,0,.35); animation: lg-banner-in .35s ease-out; }
+.lg-banner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(.6); opacity: 0; z-index: 30; pointer-events: none; color: #fff; font-weight: 800; text-align: center; white-space: nowrap; font-size: clamp(24px, 5vw, 52px); padding: 16px 44px; border-radius: 22px; background: color-mix(in srgb, var(--c, #666) 82%, #000); border: 2px solid rgba(255,255,255,.55); box-shadow: 0 10px 40px rgba(0,0,0,.4); }
 .lg-banner[hidden] { display: none; }
-.lg-banner-other { font-size: clamp(20px, 3.4vw, 34px); padding: 12px 34px; border-radius: 16px; }
-.lg-banner-me { font-size: 13px; padding: 5px 16px; border-radius: 999px; opacity: .92; }
-@keyframes lg-banner-in { from { opacity: 0; transform: translate(-50%, -14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.lg-banner-show { animation: lg-banner-pop 2.2s ease-out forwards; }
+@keyframes lg-banner-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.95); } }
