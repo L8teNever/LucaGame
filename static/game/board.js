@@ -475,10 +475,17 @@
     const useIso3d = iso && isSimonMap && !!window.LucaArt3D;
     const pos = (c, r) => { const [x, y] = center(c, r); return [x, y * t]; };
 
-    // Leeres Raster als ein einziger Pfad (schnell, auch bei vielen Feldern)
-    let grid = "";
-    for (let c = 0; c < m.cols; c++)
-      for (let r = 0; r < m.rows; r++) if (!m.on || m.on(c, r)) grid += `M${hexPoints(...pos(c, r), R, t)}Z`;
+    // Leeres Raster: ein Pfad je Block aus 8×8 Feldern. Ein einziger Riesenpfad über die ganze
+    // Karte musste bei jedem Verschieben komplett neu verarbeitet werden, auch nah rangezoomt;
+    // Blöcke außerhalb des Bildes überspringt der Browser
+    const gridParts = [];
+    for (let c0 = 0; c0 < m.cols; c0 += 8)
+      for (let r0 = 0; r0 < m.rows; r0 += 8) {
+        let d = "";
+        for (let c = c0; c < Math.min(c0 + 8, m.cols); c++)
+          for (let r = r0; r < Math.min(r0 + 8, m.rows); r++) if (!m.on || m.on(c, r)) d += `M${hexPoints(...pos(c, r), R, t)}Z`;
+        if (d) gridParts.push(d);
+      }
 
     const solid = (list, fill, stroke) =>
       list.map(([c, r]) => `<polygon points="${hexPoints(...pos(c, r), R, t)}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke"/>`).join("");
@@ -670,7 +677,7 @@
     return `${defs(m.id, iso)}
       ${sea}
       ${island}
-      <path class="lg-grid" d="${grid}" fill="${gridFill}" stroke="${gridStroke}" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <g class="lg-grid" fill="${gridFill}" stroke="${gridStroke}" stroke-width="1">${gridParts.map((d) => `<path d="${d}" vector-effect="non-scaling-stroke"/>`).join("")}</g>
       ${water}
       ${solid(m.marks, markFill, markStroke)}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
@@ -1046,6 +1053,11 @@
       emit("hover", c);
     }
 
+    // Ziehen: Klasse an der Karte und am <html> (dort für die Glas-Optik, ohne teures :has())
+    function setDragging(on) {
+      svg.classList.toggle("dragging", on);
+      document.documentElement.classList.toggle("lg-dragging", on);
+    }
     const DRAG_PX = 5;
     let drag = null;
     function onDown(e) {
@@ -1053,7 +1065,7 @@
       e.preventDefault();
       drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: e.button === 1 };
       try { svg.setPointerCapture(e.pointerId); } catch {}
-      if (drag.moved) svg.classList.add("dragging");
+      if (drag.moved) setDragging(true);
     }
     function onMove(e) {
       if (!drag || e.pointerId !== drag.id) {
@@ -1061,7 +1073,7 @@
         return;
       }
       if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < DRAG_PX) return;
-      if (!drag.moved) { drag.moved = true; svg.classList.add("dragging"); setHover(null); }
+      if (!drag.moved) { drag.moved = true; setDragging(true); setHover(null); }
       view.cx -= (e.clientX - drag.x) / view.scale;
       view.cy -= (e.clientY - drag.y) / view.scale;
       drag.x = e.clientX; drag.y = e.clientY;
@@ -1071,7 +1083,7 @@
       if (!drag || e.pointerId !== drag.id) return;
       const wasClick = e.type === "pointerup" && drag.button === 0 && !drag.moved;
       drag = null;
-      svg.classList.remove("dragging");
+      setDragging(false);
       const c = cellFromEvent(e);
       if (e.pointerType === "mouse") setHover(c);
       if (wasClick && c) emit("click", c, e);
@@ -1131,15 +1143,26 @@
         el.style.display = v === 0 ? "none" : "";
         el.classList.toggle("lg-shrouded", v === 1);
       }
-      // großer Berg: sichtbar, sobald ein Feld der Gruppe aufgedeckt ist; hell nur, wenn eins gerade gesehen wird
+      // Gemeinsame Ansicht (großer Berg, Wald, Weizenfeld …): nur, wenn die ganze Gruppe aufgedeckt
+      // ist; hell, sobald ein Feld gerade gesehen wird. Teilweise aufgedeckt: die einzelnen Felder
+      // zeigen, damit nichts in den Nebel hineinragt
       for (const el of bigEls) {
-        let best = 0;
-        for (const k of el.dataset.cells.split(" ")) {
+        let best = 0, worst = 2;
+        const ks = el.dataset.cells.split(" ");
+        for (const k of ks) {
           const c = cells.get(k);
-          if (c) best = Math.max(best, visArr[c.col * rows + c.row]);
+          if (c) { const v = visArr[c.col * rows + c.row]; best = Math.max(best, v); worst = Math.min(worst, v); }
         }
-        el.style.display = best === 0 ? "none" : "";
+        const whole = worst > 0;
+        el.style.display = whole ? "" : "none";
         el.classList.toggle("lg-shrouded", best === 1);
+        for (const k of ks) {
+          const p = propEls.get(k);
+          if (!p || p.dataset.under == null) continue;
+          const c = cells.get(k);
+          // inline-Stil schlägt das display-Attribut, mit dem die Einzelteile sonst versteckt sind
+          if (!whole && c && visArr[c.col * rows + c.row] > 0) p.style.display = "inline";
+        }
       }
     }
 
@@ -1329,6 +1352,7 @@
       },
       destroy() {
         ro.disconnect();
+        document.documentElement.classList.remove("lg-dragging");
         svg.removeEventListener("wheel", onWheel);
         svg.removeEventListener("pointerdown", onDown);
         svg.removeEventListener("pointermove", onMove);

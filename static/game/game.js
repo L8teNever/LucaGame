@@ -142,7 +142,26 @@
   // (3D etwas größer und höher, damit die Figur mittig auf dem Feld steht)
   const artOf = (board, kind) => {
     const a3 = board.mapId === "simon" && window.LucaArt3D?.pieces[kind];
-    return a3 ? (s) => `<g transform="translate(0 -4) scale(1.1)">${a3(s)}</g>` : ART[kind];
+    return a3 ? (s) => `<g class="lg-a3" transform="translate(0 -4) scale(1.1)">${a3(s)}</g>` : ART[kind];
+  };
+  // Mauern verbinden sich zu benachbarten Mauern (nb = Nachbarfelder mit Mauer). Jede Mauer
+  // zeichnet die halbe Strecke bis zur Feldkante, der Nachbar die andere Hälfte.
+  const wallArt = (board, c, nb, lvl2, s) => {
+    const art = artOf(board, lvl2 ? "wall2" : "wall")(s);
+    if (!nb.length) return art;
+    const [x0, y0] = board.center(c);
+    const half = nb.map((n) => { const [x, y] = board.center(n); return [(x - x0) / 2, (y - y0) / 2]; });
+    const a3 = board.mapId === "simon" && window.LucaArt3D?.wallLink;
+    if (a3) {
+      // hinten liegende Stücke zuerst; Mauer-Grafik hat translate(0 -4) scale(1.1), das Stück nicht
+      const links = half.sort((a, b) => a[1] - b[1]).map(([vx, vy]) => {
+        const back = vy < 0;
+        return { back, svg: window.LucaArt3D.wallLink(s, vx, vy, lvl2) };
+      });
+      return links.filter((l) => l.back).map((l) => l.svg).join("") + art + links.filter((l) => !l.back).map((l) => l.svg).join("");
+    }
+    const seg = (k, w, col, extra = "") => half.map(([vx, vy]) => `<path d="M${(vx * 0.42).toFixed(2)} ${(vy * 0.42).toFixed(2)} L${(vx * 1.02).toFixed(2)} ${(vy * 1.02).toFixed(2)}" stroke="${col}" stroke-width="${w}"${extra}/>`).join("");
+    return art + `<g class="lg-wall-link" fill="none" stroke-linecap="butt">${seg(0, R * 0.62, s.color)}${seg(0, R * 0.42, s.light)}${seg(0, 1.1, s.color, ` stroke-dasharray="${R * 0.18} ${R * 0.1}"`)}</g>`;
   };
   const LABEL = {
     hut: "Hütte", village: "Dorf", barracks: "Kaserne", marketplace: "Marktplatz", wall: "Mauer", city: "Stadt",
@@ -162,6 +181,7 @@
   // Einheit ist für diesen Zug fertig (im Simon-Modus nur Schießen von Gebäuden und frisch Gekaufte)
   const done = (st, p) => { if (!isSimon(st) || isBuilding(p)) st.used.push(p.id); };
   const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
+  const AUTO_STEP = 350; // ms zwischen zwei Automatik-Schritten (damit man zusehen kann)
   const RES = ["weizen", "holz", "schafe", "lehm", "stein", "eisen", "kohle"];
   const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", lehm: "Lehm", stein: "Stein", eisen: "Eisen", kohle: "Kohle" };
   const AGES = ["Hüttenzeitalter", "Dörferzeitalter", "Städtezeitalter", "Fabrikzeitalter"];
@@ -567,6 +587,10 @@
   function normalize(st) {
     st.mode ??= "classic";
     st.fog = isSimon(st) ? !!st.fog : false;
+    // Automatik: Aufträge je Figur, verschwinden mit der Figur
+    st.auto = isSimon(st) ? !!st.auto : false;
+    st.orders ??= {};
+    for (const id of Object.keys(st.orders)) if (!st.pieces.some((p) => p.id === id)) delete st.orders[id];
     // Simon-Karte: alte Spielstände ohne Einstellungen bekommen die frühere Standard-Karte
     if (isSimon(st)) st.map ??= { seed: 20261217, size: "normal", res: "normal", players: 4 };
     st.actions ??= maxActions(st, st.turn);
@@ -770,6 +794,104 @@
     return false;
   }
 
+
+  // ---------- Automatik (Simon) ----------
+  // st.orders[id] = { task: "harvest", col, row, type }  ganze Rohstoffgruppe abbauen, dann warten
+  //               | { task: "go", col, row }               zum Feld laufen (Fußsoldat greift unterwegs an)
+  // Die Schritte kosten ganz normal Aktionen; der Host führt sie im Zug des Besitzers aus.
+
+  // Alle zusammenhängenden Felder derselben Sorte, die noch nicht abgeerntet sind
+  function harvestGroup(board, st, col, row, type) {
+    const start = board.cell(col, row), out = [];
+    if (!start || start.kind !== "tile" || start.type !== type) return out;
+    const seen = new Set([start.key]), todo = [start];
+    while (todo.length) {
+      const c = todo.pop();
+      if (!isDesert(st, c)) out.push(c);
+      for (const n of board.neighbors(c))
+        if (!seen.has(n.key) && n.kind === "tile" && n.type === type) { seen.add(n.key); todo.push(n); }
+    }
+    return out;
+  }
+  // Erster Schritt auf dem kürzesten Weg zu einem Feld, für das goal(c) gilt (null = kein Weg).
+  // Im Nebel wird wie beim Laufen geplant: Unbekanntes gilt als frei.
+  function firstStep(board, st, p, goal) {
+    const start = board.cell(p.col, p.row);
+    const rows = board.rows || ROWS;
+    const vis = st.fog ? buildVisMap(board, st, p.owner) : null;
+    const fd = st.fog ? st.fogData?.[p.owner] : null;
+    const passable = (n) => {
+      if (!vis) return walkable(board, st, n.col, n.row);
+      const v = vis[n.col * rows + n.row];
+      if (v === 2) return walkable(board, st, n.col, n.row);
+      if (v === 0) return true;
+      return (n.kind === "empty" || (n.kind === "tile" && fd?.tiles?.[n.key] === "wueste")) && !fd?.bld?.[n.key];
+    };
+    const prev = new Map([[start.key, null]]);
+    let ring = [start];
+    while (ring.length) {
+      const next = [];
+      for (const c of ring) for (const n of board.neighbors(c)) {
+        if (prev.has(n.key) || !passable(n)) continue;
+        prev.set(n.key, c);
+        if (goal(n)) {
+          let x = n;
+          while (prev.get(x.key) !== start) x = prev.get(x.key);
+          return x;
+        }
+        next.push(n);
+      }
+      ring = next;
+    }
+    return null;
+  }
+  // Nächster Zug für eine Figur mit Auftrag (null = gerade nichts zu tun; erledigte Aufträge fallen weg)
+  function autoMove(board, st, p) {
+    const o = st.orders?.[p.id];
+    if (!o || !canWalk(st, p)) return null;
+    const here = board.cell(p.col, p.row);
+    const step = (goal) => { const c = firstStep(board, st, p, goal); return c && { a: "walk", id: p.id, col: c.col, row: c.row }; };
+    if (o.task === "harvest") {
+      const keys = new Set(harvestGroup(board, st, o.col, o.row, o.type).map((c) => c.key));
+      if (!keys.size) { delete st.orders[p.id]; return null; } // alles abgebaut: wartet auf den nächsten Auftrag
+      if (st.fx?.sabotage?.[p.owner]) return null; // Sabotage: diesen Zug kein Einsammeln
+      const c = collectable(board, st, p).find((x) => keys.has(x.key));
+      if (c) return { a: "collect", id: p.id, col: c.col, row: c.row };
+      return step((x) => board.neighbors(x).some((n) => keys.has(n.key)));
+    }
+    // Fußsoldat: Gegner direkt daneben (keine Gebäude) zuerst angreifen
+    const t = targets(board, st, p).find((x) => isUnit(x));
+    if (t) return { a: "attack", id: p.id, target: t.id };
+    const goalCell = board.cell(o.col, o.row);
+    const open = goalCell && walkable(board, st, goalCell.col, goalCell.row);
+    const at = (x) => x.key === goalCell.key || (!open && board.neighbors(x).some((n) => n.key === goalCell.key));
+    if (!goalCell) { delete st.orders[p.id]; return null; }
+    if (at(here)) {
+      // Dorfbewohner, ins Unbekannte geschickt: liegt dort ein Rohstoff, gleich abbauen
+      if (o.harvest && goalCell.kind === "tile" && !isDesert(st, goalCell)) {
+        st.orders[p.id] = { task: "harvest", col: goalCell.col, row: goalCell.row, type: goalCell.type };
+        return autoMove(board, st, p);
+      }
+      delete st.orders[p.id];
+      return null;
+    }
+    return step(at);
+  }
+  // Auftrag geben oder löschen (kostet nichts, geht auch außerhalb des eigenen Zugs)
+  function setOrder(board, st, who, m) {
+    if (!isSimon(st) || !st.auto) return "Die Automatik ist in diesem Spiel aus.";
+    const p = st.pieces.find((x) => x.id === m.id);
+    if (!p || p.owner !== who || !isUnit(p)) return "Das ist keine Figur von dir.";
+    if (m.cancel) { delete st.orders[p.id]; return null; }
+    const c = board.cell(m.col, m.row);
+    if (!c) return "Da ist kein Feld.";
+    // Rohstoff nur, wenn der Spieler das Feld kennt
+    const known = !st.fog || buildVisMap(board, st, who)[c.col * (board.rows || ROWS) + c.row] > 0;
+    if (p.kind === "villager" && known && c.kind === "tile" && !isDesert(st, c)) st.orders[p.id] = { task: "harvest", col: c.col, row: c.row, type: c.type };
+    else st.orders[p.id] = { task: "go", col: c.col, row: c.row, ...(p.kind === "villager" && !known ? { harvest: true } : {}) };
+    return null;
+  }
+
   // Aktion prüfen und ausführen. Gibt eine Fehlermeldung oder null zurück.
   //   { a: "walk",    id, col, row }        Figur ein Feld weit laufen lassen (1 Aktion)
   //   { a: "collect", id, col, row }        Dorfbewohner sammelt vom Nachbar-Plättchen (1 Aktion)
@@ -781,10 +903,16 @@
   //   { a: "upgrade", id }                  Mauer id auf Stufe 2 ausbauen (keine Aktion)
   //   { a: "shoot",   id, target }          Kanone/Außenposten id schießt auf target (1 Aktion)
   //   { a: "play", card, target?, unit?, player?, col?, row? }  Karte einsetzen (keine Aktion)
+  //   { a: "order", id, col, row | cancel }  Automatik-Auftrag (keine Aktion)
   //   { a: "end" }                          Zug beenden
   function applyMove(board, st, who, m) {
+    if (m.a === "order") return setOrder(board, st, who, m);
     const err = applyMoveInner(board, st, who, m);
-    if (!err) updateFog(board, st);
+    if (!err) {
+      // Selbst gesteuert: der Auftrag dieser Figur ist erledigt
+      if (!m.auto && m.id && ["walk", "path", "collect", "attack"].includes(m.a)) delete st.orders?.[m.id];
+      updateFog(board, st);
+    }
     return err;
   }
   function applyMoveInner(board, st, who, m) {
@@ -1032,14 +1160,15 @@
       hit(st, p, t);
     } else return "Unbekannte Aktion.";
 
-    if (st.actions <= 0) startTurn(st, nextTurn(st, who));
+    // Automatik: Zug nicht sofort beenden, man darf danach noch kaufen/bauen (endet sonst nach AUTO_END)
+    if (st.actions <= 0 && !m.auto) startTurn(st, nextTurn(st, who));
     return null;
   }
 
   // ---------- Einbinden ----------
   window.LucaGame = {
     // Regeln ohne Oberfläche (für Tests)
-    rules: { applyMove, syncPlayers, normalize, targets, shotTargets, reachable, walkRange, pathTo, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, maxActions, updateFog, buildVisMap, isVisibleTo, hexDist, VISION, EFFECTS, MODES },
+    rules: { autoMove, harvestGroup, applyMove, syncPlayers, normalize, targets, shotTargets, reachable, walkRange, pathTo, spawnCells, freeAround, placeAround, collectable, canAct, stepCell, dirOf, ageOf, works, cardTargets, playLock, maxActions, updateFog, buildVisMap, isVisibleTo, hexDist, VISION, EFFECTS, MODES },
     mount(root, ctx) {
       // Links das Spielfeld, rechts das Seitenpanel (Zug, Spieler, Rohstoffe, Bauen)
       root.classList.add("lg-wrap");
@@ -1061,6 +1190,14 @@
       menu.hidden = true;
       stage.append(info, menu);
       side.append(turnBar, hud);
+      // „Spiel beenden“ / „Verlassen“ aus der oberen Leiste ins Seitenmenü, erst aufklappen
+      const gameMenu = document.createElement("details");
+      gameMenu.className = "lg-sec lg-gamemenu";
+      gameMenu.innerHTML = `<summary class="lg-sec-title"><span>Spiel</span><span class="lg-gm-chev">▾</span></summary>`;
+      const gameActions = document.querySelector(".game-actions");
+      const gameActionsHome = gameActions?.parentNode;
+      if (gameActions) gameMenu.append(gameActions);
+      side.append(gameMenu);
 
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählte eigene Figur (id)
@@ -1080,6 +1217,7 @@
 
       const nameOf = (email) => ctx.players.find((p) => p.email === email)?.name || email;
       const slotOf = (email) => SLOTS[st.players[email]?.slot ?? 0];
+      let accentCol = null;
       const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
       const myTurn = () => !!st && st.turn === me;
       const pickedPiece = () => (picked && st?.pieces.find((x) => x.id === picked)) || null;
@@ -1162,7 +1300,8 @@
         const mine = myTurn();
         // Auswahl nur halten, solange sie gilt
         const pp = pickedPiece();
-        if (!mine || !pp || pp.owner !== me) picked = null;
+        // Automatik: eigene Figur bleibt auch außerhalb des Zugs gewählt (zum Auftrag geben)
+        if ((!mine && !(st.auto && pp && isUnit(pp))) || !pp || pp.owner !== me) picked = null;
         if (!mine) placing = playing = null;
         if (cardSel && !(st.cards?.[me] || []).some((c) => c.id === cardSel)) cardSel = playing = null;
         if (placing?.a === "build" && !picked) placing = null;
@@ -1192,7 +1331,15 @@
               : `<circle class="lg-shield" r="${R * 0.82}" fill="none" stroke="#60a5fa" stroke-width="${R * 0.09}" stroke-dasharray="${R * 0.3} ${R * 0.15}"/>`;
           }
           const title = `<title>${LABEL[p.kind]} von ${esc(nameOf(p.owner))}${extra}</title>`;
-          const g = board.place(board.cell(p.col, p.row), title + artOf(board, p.kind === "wall" && p.level === 2 ? "wall2" : p.kind)(slotOf(p.owner)) + bar, p.id);
+          const pc = board.cell(p.col, p.row);
+          const art = p.kind === "wall"
+            ? wallArt(board, pc, board.neighbors(pc).filter((n) => {
+              const q = pieceAt(st, n.col, n.row);
+              return q?.kind === "wall" && q.owner === p.owner && (!visMap || q.owner === me || visMap[n.col * bRows + n.row] === 2);
+            }), p.level === 2, slotOf(p.owner))
+            : artOf(board, p.kind)(slotOf(p.owner));
+          const g = board.place(pc, title + art + bar, p.id);
+          g.classList.toggle("lg-p3d", !!g.querySelector(".lg-a3"));
           if (used) g.classList.add("lg-used");
           if (idle) g.classList.add("lg-idle");
           drawn.add(p.id);
@@ -1210,7 +1357,13 @@
             const bar = hp < max ? hpBar(hp, max) : "";
             const title = `<title>${LABEL[b.kind]} von ${esc(nameOf(b.owner))}${b.level === 2 ? " (Stufe 2)" : ""} · zuletzt gesehen (im Nebel)</title>`;
             const id = `fog-${k}`;
-            board.place(c, title + artOf(board, b.kind === "wall" && b.level === 2 ? "wall2" : b.kind)(slotOf(b.owner)) + bar, id, { shrouded: true });
+            const art = b.kind === "wall"
+              ? wallArt(board, c, board.neighbors(c).filter((n) => {
+                const q = fd.bld[n.key];
+                return q?.kind === "wall" && q.owner === b.owner && visMap[n.col * bRows + n.row] === 1;
+              }), b.level === 2, slotOf(b.owner))
+              : artOf(board, b.kind)(slotOf(b.owner));
+            board.place(c, title + art + bar, id, { shrouded: true });
             drawn.add(id);
             miniDots.push({ col, row, color: slotOf(b.owner).color, big: true, shrouded: true });
           }
@@ -1227,6 +1380,16 @@
         const slot = st.turn ? slotOf(st.turn) : null;
         turnBar.classList.toggle("lg-mine", mine);
         turnBar.style.setProperty("--turn", slot ? slot.color : "#999");
+        // Glas-Design: Akzente in der eigenen Spielerfarbe
+        const myCol = st.players[me] ? slotOf(me).color : null;
+        if (myCol !== accentCol) {
+          accentCol = myCol;
+          const rs = document.documentElement.style;
+          if (myCol) {
+            rs.setProperty("--accent", myCol);
+            rs.setProperty("--accent2", `color-mix(in srgb, ${myCol} 72%, #fff)`);
+          } else { rs.removeProperty("--accent"); rs.removeProperty("--accent2"); }
+        }
         const n = Math.max(0, st.actions);
         const pips = `<div class="lg-pips">${Array.from({ length: Math.max(maxActions(st, st.turn), n) }, (_, i) => `<i${i < n ? " class=\"on\"" : ""}></i>`).join("")}</div>`;
         const head = !st.turn ? "" : mine ? "Du bist am Zug" : `${esc(nameOf(st.turn))} ist am Zug`;
@@ -1239,11 +1402,12 @@
         }).join("");
         const stuck = st.turn && st.stuck === st.turnNo;
         if (stuck && !deadlines.has(st.stuck)) deadlines.set(st.stuck, Date.now() + AUTO_END * 1000);
-        turnBar.innerHTML = `<div class="lg-sec lg-turnbox">`
-          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? (st.fog ? " · Simon · Nebel" : " · Modus Simon") : ""}</span><span>${n}/${maxActions(st, st.turn)} Aktionen</span></div>`
+        // Spieler-Liste nur beim Drüberfahren (am Handy: antippen)
+        turnBar.innerHTML = `<div class="lg-sec lg-turnbox" tabindex="0" title="">`
+          + `<div class="lg-sec-title"><span>Runde ${st.round}${isSimon(st) ? (st.fog ? " · Simon · Nebel" : " · Modus Simon") + (st.auto ? " · Auto" : "") : ""}</span><span>${n}/${maxActions(st, st.turn)} Aktionen</span></div>`
           + `<div class="lg-turn-who">${head}</div>${pips}`
-          + (stuck ? `<div class="lg-auto">${icon("clock")}<span>${mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></span></div>` : "")
-          + `</div><div class="lg-sec"><div class="lg-sec-title"><span>Spieler</span></div><ul class="lg-players">${rows}</ul></div>`;
+          + (stuck ? `<div class="lg-auto">${icon("clock")}<span>${st.auto && st.actions <= 0 ? (mine ? "Keine Aktionen mehr – noch kaufen/bauen oder" : "Keine Aktionen mehr –") : mine ? "Du kannst nichts mehr machen" : "Keine Aktion mehr möglich"} – Zug endet in <b class="lg-count"></b></span></div>` : "")
+          + `<div class="lg-pl-pop"><div class="lg-sec-title"><span>Spieler</span><span>${st.order.length}</span></div><ul class="lg-players">${rows}</ul></div></div>`;
         tick();
 
         // Inventar und Knöpfe unten
@@ -1305,7 +1469,22 @@
             .map((d) => `<button class="lg-btn lg-dir" data-dir="${d}" title="Alle ${DIR_NAME[d]} (Taste ${"WSQAED"[d]})" ${mine && st.actions > 0 && groupCanGo(board, st, gp, d) ? "" : "disabled"}>`
               + `${icon("arrow", ` style="transform:rotate(${DIR_DEG[d]}deg)"`)}</button>`).join("")}</div></div>`
           : "";
-        hud.innerHTML = gBar
+        // Automatik: laufende Aufträge (x = abbrechen, Klick = Figur zeigen)
+        const myOrders = st.auto ? st.pieces.filter((p) => p.owner === me && st.orders?.[p.id]) : [];
+        const orderSec = st.auto
+          ? `<div class="lg-sec lg-orders"><div class="lg-sec-title"><span>Aufträge</span><span>${myOrders.length}</span></div>`
+            + (myOrders.length
+              ? `<ul>${myOrders.map((p) => {
+                const o = st.orders[p.id];
+                const what = o.task === "harvest"
+                  ? `baut ${RES_NAME[o.type] || o.type} ab · noch ${harvestGroup(board, st, o.col, o.row, o.type).length}`
+                  : "läuft zum Ziel";
+                return `<li data-id="${esc(p.id)}"><span><b>${LABEL[p.kind]}</b> ${what}</span><button class="lg-ord-x" title="Auftrag abbrechen">${icon("x")}</button></li>`;
+              }).join("")}</ul>`
+              : `<p class="lg-tip">Figur wählen, dann Rohstoff oder fernes Feld anklicken.</p>`)
+            + `</div>`
+          : "";
+        hud.innerHTML = gBar + orderSec
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Rohstoffe</span></div><div class="lg-inv">${items}</div></div>`
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen</span></div><div class="lg-btns">${btns.join("")}</div>`
           + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`
@@ -1313,6 +1492,17 @@
           + `<div class="lg-foot">${endBtn}</div>`;
         hud.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
+        hud.querySelectorAll(".lg-orders li").forEach((li) => {
+          const id = li.dataset.id;
+          li.querySelector(".lg-ord-x").onclick = (e) => { e.stopPropagation(); send({ a: "order", id, cancel: true }, true); };
+          li.onclick = () => {
+            const p = st.pieces.find((x) => x.id === id);
+            if (!p) return;
+            if (myTurn()) picked = id;
+            board.focus(board.cell(p.col, p.row));
+            render();
+          };
+        });
         hud.querySelectorAll(".lg-card").forEach((el) => {
           const id = el.dataset.card, c = cards.find((x) => x.id === id);
           el.querySelector(".lg-card-head").onclick = () => {
@@ -1521,9 +1711,11 @@
       }
       const ticker = setInterval(tick, 250);
 
-      // Host: Kann der Spieler am Zug nichts mehr machen, endet sein Zug nach AUTO_END Sekunden.
+      // Host: Kann der Spieler am Zug nichts mehr machen (oder hat die Automatik alle Aktionen
+      // verbraucht), endet sein Zug nach AUTO_END Sekunden.
+      const stuckNow = () => !!st?.turn && (!canAct(board, st, st.turn) || (st.auto && st.actions <= 0));
       function checkStuck() {
-        const stuck = !!st?.turn && !canAct(board, st, st.turn);
+        const stuck = stuckNow();
         if (!stuck) {
           st && (st.stuck = null);
           clearTimeout(stuckTimer);
@@ -1537,7 +1729,7 @@
         const left = deadlines.has(stuckKey) ? Math.max(0, deadlines.get(stuckKey) - Date.now()) : AUTO_END * 1000;
         stuckTimer = setTimeout(() => {
           stuckTimer = stuckKey = null;
-          if (!st || st.stuck !== st.turnNo || canAct(board, st, st.turn)) return hostUpdate();
+          if (!st || st.stuck !== st.turnNo || !stuckNow()) return hostUpdate();
           news(st, `Zug von ${nameOf(st.turn)} automatisch beendet – keine Aktion mehr möglich.`);
           startTurn(st, nextTurn(st, st.turn));
           hostUpdate();
@@ -1580,6 +1772,41 @@
         render();
         broadcast();
         ctx.save?.(st); // auf dem Server sichern: Neuladen/Neustart macht hier weiter
+        autoRun();
+      }
+
+      // Host: Automatik-Aufträge des Spielers am Zug Schritt für Schritt ausführen,
+      // reihum über seine Figuren. Wer gerade nicht weiterkommt, wartet bis zum nächsten Zug.
+      let autoTimer = null, autoTurn = null, autoLast = null;
+      const autoSkip = new Set();
+      function autoCandidates() {
+        if (!st?.auto || !st.turn || st.actions <= 0) return [];
+        if (autoTurn !== st.turnNo) { autoTurn = st.turnNo; autoSkip.clear(); }
+        return st.pieces.filter((p) => p.owner === st.turn && st.orders?.[p.id] && !autoSkip.has(p.id));
+      }
+      function autoRun() {
+        if (!ctx.isHost || autoTimer || !autoCandidates().length) return;
+        autoTimer = setTimeout(autoTick, AUTO_STEP);
+      }
+      function autoTick() {
+        autoTimer = null;
+        if (!alive || !st) return;
+        const list = autoCandidates();
+        if (!list.length) return;
+        // reihum: mit der Figur nach der zuletzt bewegten anfangen
+        const i = list.findIndex((p) => p.id === autoLast);
+        const ring = [...list.slice(i + 1), ...list.slice(0, i + 1)];
+        let mv = null;
+        for (const p of ring) {
+          mv = autoMove(board, st, p);
+          if (mv) break;
+          autoSkip.add(p.id); // fertig oder kommt gerade nicht weiter
+        }
+        if (mv) {
+          autoLast = mv.id;
+          if (applyMove(board, st, st.turn, { ...mv, auto: true })) autoSkip.add(mv.id);
+        }
+        hostUpdate();
       }
 
       // Beim Start holt der Host den gesicherten Stand vom Server (z. B. nach dem Neuladen)
@@ -1605,7 +1832,9 @@
           if (mode === "simon") {
             try { const f = localStorage.getItem("lg-simon-fog"); if (f !== null) fog = f === "1"; } catch {}
           }
-          st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode, fog };
+          let auto = mode === "simon";
+          try { if (auto && localStorage.getItem("lg-simon-auto") === "0") auto = false; } catch {}
+          st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode, fog, auto };
           if (mode === "simon") {
             // Jedes Spiel eine neue Zufallskarte, Basen für alle, die gerade in der Lobby sind
             let size = "normal", res = "normal";
@@ -1646,6 +1875,17 @@
         if (ctx.isHost) (st ? hostInit() : hostStart());
         else render();
       });
+
+      // Automatik-Auftrag geben; die Figur bleibt ausgewählt
+      function giveOrder(p, c) {
+        // im Nebel nichts verraten: Rohstoff nur nennen, wenn das Feld schon aufgedeckt war
+        const known = !st.fog || buildVisMap(board, st, me)[c.col * (board.rows || ROWS) + c.row] > 0;
+        const harvest = p.kind === "villager" && known && c.kind === "tile" && !isDesert(st, c);
+        send({ a: "order", id: p.id, col: c.col, row: c.row }, true);
+        info.textContent = harvest
+          ? `Auftrag: ${LABEL[p.kind]} baut ${RES_NAME[c.type] || "den Rohstoff"} ab, bis alles Wüste ist`
+          : `Auftrag: ${LABEL[p.kind]} läuft dorthin${p.kind === "soldier" ? " und greift unterwegs Gegner an" : p.kind === "villager" && !known ? " und baut ab, falls dort ein Rohstoff liegt" : ""}`;
+      }
 
       // Aktion ausführen (Host) bzw. an den Host schicken.
       // keep: Figur bleibt ausgewählt (Fußsoldat, der danach noch angreifen kann)
@@ -1788,10 +2028,30 @@
           if (sel && !placing && st.actions > 0) {
             if (p && targets(board, st, sel).includes(p)) return send({ a: "attack", id: sel.id, target: p.id });
             if (p && shotTargets(board, st, sel).includes(p)) return send({ a: "shoot", id: sel.id, target: p.id });
+            // Automatik: Dorfbewohner + Rohstoff = ganze Gruppe abbauen
+            const resCell = c.kind === "tile" && !isDesert(st, c) && (!st.fog || isVisibleTo(board, st, me, c.col, c.row) || st.fogData?.[me]?.tiles?.[c.key]);
+            if (st.auto && sel.kind === "villager" && resCell) return giveOrder(sel, c);
             if (has(reachable(board, st, sel), c.col, c.row)) return send({ a: "walk", id: sel.id, col: c.col, row: c.row }, sel.kind === "soldier" || isSimon(st));
             if (range.get(c.key)?.dist > 1) return send({ a: "path", id: sel.id, steps: pathTo(range, c).map((x) => [x.col, x.row]) }, true);
             if (has(collectable(board, st, sel), c.col, c.row)) return send({ a: "collect", id: sel.id, col: c.col, row: c.row }, isSimon(st));
+            // Automatik: zu weit für diesen Zug = Auftrag, dorthin zu laufen
+            if (st.auto && isUnit(sel) && !(p && p.owner === me)) return giveOrder(sel, c);
           }
+        }
+
+        // Automatik: auch außerhalb des eigenen Zugs (oder ohne Aktionen) Aufträge geben
+        if (st.auto && (!mine || st.actions <= 0) && !placing && !playing) {
+          if (p && p.owner === me && isUnit(p)) {
+            group = [];
+            if (picked === p.id) { clearPick(); info.textContent = ""; }
+            else {
+              picked = p.id;
+              info.textContent = `${LABEL[p.kind]}: Ziel anklicken – ${p.kind === "villager" ? "Rohstoff = ganze Gruppe abbauen, sonst hinlaufen" : "er läuft hin"}. Los geht's, sobald du wieder Aktionen hast.`;
+            }
+            render();
+            return;
+          }
+          if (sel && sel.owner === me && isUnit(sel) && !(p && p.owner === me)) return giveOrder(sel, c);
         }
 
         // Nicht am Zug: eigene Figuren sind gesperrt
@@ -1820,8 +2080,10 @@
               : p.kind === "soldier"
                 ? (done ? "Dieser Fußsoldat war in diesem Zug schon dran."
                   : st.moved.includes(p.id) ? "Fußsoldat: wähle den Gegner (rot), den er angreift"
+                  : st.auto ? "Fußsoldat: blau = laufen, rot = angreifen, fernes Feld = Auftrag hinzulaufen"
                   : isSimon(st) ? "Fußsoldat: blau = laufen (auch weit, Zahl = Aktionen), rot = angreifen" : "Fußsoldat: blau = laufen, rot = angreifen")
                 : done ? "Schon dran gewesen – er kann aber noch bauen (Rechtsklick)"
+                : st.auto ? "Dorfbewohner: Rohstoff anklicken = ganze Gruppe abbauen, fernes Feld = hinlaufen, blau = sofort laufen, Rechtsklick = bauen"
                 : isSimon(st) ? "Dorfbewohner: blau = laufen (auch weit, Zahl = Aktionen), gold = einsammeln, Rechtsklick = bauen"
                 : "Dorfbewohner: blau = laufen, gold = einsammeln, Rechtsklick = bauen";
           }
@@ -1870,6 +2132,7 @@
 
       return () => {
         alive = false;
+        clearTimeout(autoTimer);
         offMsg();
         offPlayers();
         clearInterval(ticker);
@@ -1877,10 +2140,14 @@
         cancelAnimationFrame(raf);
         menu.remove();
         clearTimeout(stuckTimer);
+        document.documentElement.style.removeProperty("--accent");
+        document.documentElement.style.removeProperty("--accent2");
         board.destroy();
         info.remove();
         turnBar.remove();
         hud.remove();
+        if (gameActions && gameActionsHome) gameActionsHome.append(gameActions);
+        gameMenu.remove();
       };
     },
   };

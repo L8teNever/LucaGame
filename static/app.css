@@ -42,7 +42,7 @@ input { font: inherit; }
 .brand { padding: 18px 20px 10px; font-weight: 800; font-size: 20px; letter-spacing: .3px; display: flex; align-items: center; gap: 10px; }
 .brand-logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), #4fd1ff); }
 .brand-logo .ic { width: 18px; height: 18px; }
-.hero-logo { width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 18px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), #4fd1ff); box-shadow: 0 12px 40px rgba(124, 92, 255, .35); }
+.hero-logo { width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 18px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), #4fd1ff); box-shadow: 0 12px 40px color-mix(in srgb, var(--accent) 35%, transparent); }
 .hero-logo .ic { width: 36px; height: 36px; }
 .brand > span:last-child { background: linear-gradient(90deg, var(--accent2), #4fd1ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
@@ -160,7 +160,7 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 5
   background: var(--panel2); border-radius: 12px; padding: 10px 12px;
 }
 .player .user-meta { flex: 1; }
-.badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: rgba(124,92,255,.18); color: var(--accent2); }
+.badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent2); }
 .badge.wait { background: rgba(255,193,69,.14); color: var(--yellow); }
 .empty { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 6px 0 0; }
 
@@ -242,9 +242,11 @@ dialog input:focus { border-color: var(--accent); }
 .lg-board .lg-collect { fill: rgba(255, 196, 0, .3); stroke: #e0a800; stroke-width: 3; }
 .lg-board .lg-spawn { fill: rgba(22, 163, 74, .28); stroke: #16a34a; stroke-width: 2; }
 /* deckend, damit das Feld darunter nicht durchscheint (sah aus wie "in der Kachel") */
-.lg-board .lg-piece.lg-used [stroke]:not([stroke="#fff"]):not([stroke="none"]) { stroke: #8b95a3; }
-.lg-board .lg-piece.lg-used [fill]:not([fill="none"]):not([fill="#fff"]) { fill: #8b95a3; }
-.lg-board .lg-piece.lg-used > polygon:first-of-type { fill: #eceef1 !important; }
+.lg-board .lg-piece.lg-used:not(.lg-p3d) [stroke]:not([stroke="#fff"]):not([stroke="none"]) { stroke: #8b95a3; }
+.lg-board .lg-piece.lg-used:not(.lg-p3d) [fill]:not([fill="none"]):not([fill="#fff"]) { fill: #8b95a3; }
+.lg-board .lg-piece.lg-used:not(.lg-p3d) > polygon:first-of-type { fill: #eceef1 !important; }
+/* 3D-Figuren: nicht grau übermalen (wird sonst ein flacher Schatten), nur entsättigt und etwas dunkler */
+.lg-board .lg-piece.lg-p3d.lg-used > :not(.lg-hp):not(title) { filter: grayscale(.75) brightness(.9); opacity: .85; }
 .lg-board .lg-piece.lg-idle > :not(.lg-hp):not(title) { filter: grayscale(.85); opacity: .6; }
 .lg-board .lg-attack { fill: rgba(220, 38, 38, .3); stroke: #dc2626; stroke-width: 3; }
 .lg-board .lg-group-sel { fill: rgba(255, 214, 0, .22); stroke: #ffb300; stroke-width: 3; }
@@ -280,7 +282,18 @@ dialog input:focus { border-color: var(--accent); }
 .lg-auto .ic { width: 16px; height: 16px; flex: none; }
 .lg-auto b { font-variant-numeric: tabular-nums; }
 
-/* Spieler */
+/* Spieler: Liste klappt beim Drüberfahren über den Zug-Kasten auf */
+.lg-turnbox { position: relative; outline: none; cursor: default; }
+.lg-pl-pop {
+  position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); z-index: 30;
+  padding: 12px 12px 10px; border-radius: 14px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg, #0f172a) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  opacity: 0; visibility: hidden; transform: translateY(-4px);
+  transition: opacity .15s, transform .15s, visibility .15s;
+}
+.lg-turnbox:hover .lg-pl-pop, .lg-turnbox:focus-within .lg-pl-pop { opacity: 1; visibility: visible; transform: none; }
 .lg-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .lg-pl { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; }
 .lg-pl.lg-now { background: var(--panel); box-shadow: inset 3px 0 0 var(--c); }
@@ -327,6 +340,15 @@ dialog input:focus { border-color: var(--accent); }
 .lg-ungroup { background: none; border: 0; color: var(--muted); padding: 2px; border-radius: 6px; display: grid; }
 .lg-ungroup:hover { color: var(--text); background: var(--panel2); }
 .lg-ungroup .ic { width: 16px; height: 16px; }
+/* Automatik-Aufträge */
+.lg-orders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 160px; overflow-y: auto; }
+.lg-orders li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 6px 5px 9px; border-radius: 8px; background: var(--panel2); font-size: 12.5px; cursor: pointer; }
+.lg-orders li:hover { outline: 1px solid var(--line, rgba(127,127,127,.3)); }
+.lg-orders li b { font-weight: 600; }
+.lg-orders .lg-tip { margin: 0; }
+.lg-ord-x { background: none; border: 0; color: var(--muted); padding: 2px; border-radius: 6px; display: grid; flex: none; cursor: pointer; }
+.lg-ord-x:hover { color: var(--text); background: var(--panel); }
+.lg-ord-x .ic { width: 14px; height: 14px; }
 .lg-dirs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .lg-dir { padding: 8px 0; }
 .lg-dir .ic { width: 18px; height: 18px; }
@@ -464,7 +486,7 @@ dialog input:focus { border-color: var(--accent); }
 }
 html, body {
   background:
-    radial-gradient(1200px 700px at 12% -10%, rgba(124, 92, 255, .38), transparent 60%),
+    radial-gradient(1200px 700px at 12% -10%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 60%),
     radial-gradient(900px 600px at 100% 10%, rgba(79, 209, 255, .22), transparent 60%),
     radial-gradient(900px 700px at 60% 110%, rgba(255, 92, 168, .16), transparent 60%),
     #0b0d14;
@@ -499,7 +521,7 @@ html, body {
 .btn.primary, .lg-end {
   background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 55%), color-mix(in srgb, var(--accent) 85%, transparent);
   border-color: rgba(255, 255, 255, .3); color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 24px rgba(124, 92, 255, .35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .btn.primary:hover:not(:disabled), .lg-end:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 55%), var(--accent2); }
 .lg-act { border-radius: 16px; }
@@ -560,9 +582,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur
 .lg-cam-btn { border-radius: 999px; padding: 6px 12px; }
 .lg-cam-btn.on { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
 
-/* Beim Verschieben der Karte keine Live-Unschärfe (spart Leistung), Glas wird kurz deckender */
-.lg-wrap:has(.lg-board.dragging) :is(.lg-sec, .lg-foot, .lg-minimap-wrap, .lg-cam-bar, .lg-cell-info, .lg-zoom-hint),
-#app:has(.lg-board.dragging) .game-bar > * {
+/* Beim Verschieben der Karte keine Live-Unschärfe (spart Leistung), Glas wird kurz deckender.
+   Klasse am <html> statt :has(): :has() ließ den Browser bei jeder Änderung alle SVG-Elemente
+   der Karte neu prüfen (über 50 ms pro Bild, die Karte ruckelte) */
+.lg-dragging :is(.lg-sec, .lg-foot, .lg-minimap-wrap, .lg-cam-bar, .lg-cell-info, .lg-zoom-hint),
+.lg-dragging .game-bar > * {
   -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--glass-strong);
 }
 
@@ -576,3 +600,23 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur
 .lg-wrap .lg-zoom-hint { right: calc(var(--side) + 14px); bottom: 12px; }
 .lg-side .lg-sec-title { gap: 10px; }
 .lg-side .lg-sec-title > span:last-child { white-space: nowrap; }
+
+/* Spieler-Aufklapper liegt über dem Rest des Seitenpanels */
+.lg-side .lg-turn { position: relative; z-index: 5; }
+.lg-side .lg-turnbox:hover, .lg-side .lg-turnbox:focus-within { z-index: 6; }
+
+/* Seitenmenü: „Spiel beenden“ / „Verlassen“ zum Aufklappen */
+.lg-gamemenu { flex: none; }
+.lg-gamemenu > summary { list-style: none; cursor: pointer; margin: 0; user-select: none; }
+.lg-gamemenu > summary::-webkit-details-marker { display: none; }
+.lg-gamemenu > summary:hover { color: var(--text); }
+.lg-gm-chev { font-size: 13px; transition: transform .15s; }
+.lg-gamemenu[open] .lg-gm-chev { transform: rotate(180deg); }
+.lg-gamemenu .game-actions {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px !important;
+  margin-top: 10px; padding: 0 !important; min-height: 0; border-radius: 0;
+  background: none !important; border: 0 !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.lg-gamemenu .game-actions .btn { justify-content: center; width: 100%; }
+.lg-gamemenu .game-actions .btn.hidden { display: none; }

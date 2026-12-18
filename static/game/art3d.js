@@ -491,5 +491,37 @@
             <path d="M-.64 .36 Q-.64 -.12 -.38 -.18 Q-.12 -.12 -.12 .36 Z" fill="none" stroke="#a97a14" stroke-width=".022"/>
             <path d="M-.56 .16 Q-.38 .08 -.2 .16 M-.6 .27 Q-.38 .19 -.16 .27" stroke="#b0801a" stroke-width=".025" fill="none"/></g>`,
   };
-  window.LucaArt3D = { defs: DEFS + SHADE, tiles, pieces, items };
+  // Mauer-Verbindung: Wandstück von der Mauer-Mitte zur Feldkante Richtung Nachbar-Mauer
+  // (vx, vy = halber Abstand zum Nachbarn, in Pixeln der Figuren-Gruppe). Wird hinter die
+  // Mauer gezeichnet; der Nachbar zeichnet die andere Hälfte, so treffen sich beide.
+  function wallLink(s, vx, vy, lvl2) {
+    const base = 7, h = (lvl2 ? 17 : 11) * 1.1, w = 8;
+    const len = Math.hypot(vx, vy) || 1;
+    let nx = -vy / len * w / 2, ny = vx / len * w / 2;
+    if (ny < 0 || (Math.abs(ny) < 1e-6 && nx < 0)) { nx = -nx; ny = -ny; } // n zeigt nach vorn (zur Kamera)
+    const A = [0, base], B = [vx * 1.04, vy * 1.04 + base];
+    const g = [[A[0] + nx, A[1] + ny], [B[0] + nx, B[1] + ny], [B[0] - nx, B[1] - ny], [A[0] - nx, A[1] - ny]];
+    const up = (p, k = h) => [p[0], p[1] - k];
+    const pts = (a) => a.map((p) => p.map((v) => v.toFixed(2)).join(",")).join(" ");
+    // Umriss des ganzen Blocks (konvexe Hülle aus Boden und Krone)
+    const all = [...g, ...g.map((p) => up(p))].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], hi = [];
+    for (const p of all) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of [...all].reverse()) { while (hi.length > 1 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    const hull = [...lo.slice(0, -1), ...hi.slice(0, -1)];
+    const stone = lvl2 ? mix(STONE, -0.05) : STONE;
+    const front = Math.abs(ny) > 1;
+    const mid = (k) => `M${up(g[0], k).map((v) => v.toFixed(2)).join(" ")} L${up(g[1], k).map((v) => v.toFixed(2)).join(" ")}`;
+    return `<g class="lg-wall-link">
+      <polygon points="${pts(hull)}" fill="${mix(stone, -0.3)}"/>
+      ${front ? `<polygon points="${pts([g[0], g[1], up(g[1]), up(g[0])])}" fill="${stone}"/>
+      <path d="${mid(h * 0.3)} ${mid(h * 0.62)}" stroke="${mix(stone, -0.18)}" stroke-width=".5"/>
+      <path d="${mid(h * (lvl2 ? 0.75 : 0.55))}" stroke="${s.color}" stroke-width="1.6"/>` : ""}
+      <polygon points="${pts(g.map((p) => up(p)))}" fill="${mix(stone, 0.28)}"/>
+      <path d="M${up(A, h + 1.4).map((v) => v.toFixed(2)).join(" ")} L${up(B, h + 1.4).map((v) => v.toFixed(2)).join(" ")}" stroke="${mix(stone, 0.12)}" stroke-width="${w * 0.8}" stroke-dasharray="2.4 2"/>
+    </g>`;
+  }
+
+  window.LucaArt3D = { defs: DEFS + SHADE, tiles, pieces, items, wallLink };
 })();

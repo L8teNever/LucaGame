@@ -247,6 +247,7 @@
         try {
           $("opt-fog").checked = localStorage.getItem("lg-simon-fog") !== "0";
           $("opt-3d").checked = localStorage.getItem("lg-simon-3d") !== "0";
+          $("opt-auto").checked = localStorage.getItem("lg-simon-auto") !== "0";
           $("opt-size").value = localStorage.getItem("lg-simon-size") || "normal";
           $("opt-res").value = localStorage.getItem("lg-simon-res") || "normal";
         } catch {}
@@ -377,6 +378,7 @@
     try { localStorage.setItem("lg-mode", e.target.value); } catch {}
     $("simon-opts")?.classList.toggle("hidden", e.target.value !== "simon");
   };
+  if ($("opt-auto")) $("opt-auto").onchange = (e) => { try { localStorage.setItem("lg-simon-auto", e.target.checked ? "1" : "0"); } catch {} };
   if ($("opt-fog")) $("opt-fog").onchange = (e) => { try { localStorage.setItem("lg-simon-fog", e.target.checked ? "1" : "0"); } catch {} };
   for (const id of ["size", "res"]) if ($("opt-" + id)) $("opt-" + id).onchange = (e) => { try { localStorage.setItem("lg-simon-" + id, e.target.value); } catch {} };
   if ($("opt-3d")) $("opt-3d").onchange = (e) => { try { localStorage.setItem("lg-simon-3d", e.target.checked ? "1" : "0"); } catch {} };
