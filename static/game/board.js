@@ -22,7 +22,7 @@
   // ---------- Aufbau ----------
   const R = 20;                    // Radius eines Feldes (Mitte -> Ecke)
   const H = Math.sqrt(3) * R;      // Höhe eines Feldes
-  const COLS = 25;
+  const COLS = 24;
   const ROWS = 25;
 
   // Spalten mit geradem Index liegen ein halbes Feld tiefer.
@@ -39,24 +39,24 @@
   // Je Reihe 5 Felder links und 5 rechts, dazwischen je ein leeres Feld.
   // In der Mitte bleiben 3 Spalten frei für den Markt.
   const LEFT_COLS = [2, 4, 6, 8, 10];
-  const RIGHT_COLS = [14, 16, 18, 20, 22];
+  const RIGHT_COLS = [13, 15, 17, 19, 21];
   const LAYOUT = [
-    // Rasterzeile, links, rechts (Kürzel durch Leerzeichen getrennt)
-    [2, "S H L K L", "S St H S W"],
-    [4, "St H L S S", "St L S L St"],
-    [6, "W S St L H", "L H W H St"],
-    [8, "L St H L S", "H St K S L"],
-    [10, "St H S St H", "St S H St H"],
-    [14, "H St H S St", "H St S H St"],
-    [16, "L S K St H", "S L H St L"],
-    [18, "St H W H L", "H L St S W"],
-    [20, "St L S L St", "S H L H St"],
-    [22, "W S H St S", "L K L H S"],
+    // Rasterzeile, links, rechts (Kürzel durch Leerzeichen getrennt) – exakt nach dem Regelwerk-Bild
+    [2, "S H E K E", "S St H S W"],      // 12
+    [4, "St H E H S", "St E S E St"],    // 11
+    [6, "W S St E H", "E H W H St"],     // 10
+    [8, "E St H E S", "H St K S E"],     // 9
+    [10, "St H S St H", "St S H St H"],  // 8
+    [14, "H St H S St", "H St S H St"],  // 6
+    [16, "E S K St H", "S E H St E"],    // 5
+    [18, "St H W H E", "H E St S W"],    // 4
+    [20, "St E S E St", "S H E H St"],   // 3
+    [22, "W S H St S", "E K E H S"],     // 2
   ];
 
   // Mitte: 3 Spalten Markt zwischen links und rechts
-  const RED = [[12, 11], [13, 11], [13, 12], [12, 12]];
-  const MARKS = [];      // graue Felder
+  const RED = [[12, 11], [12, 12], [11, 12], [11, 13]];
+  const MARKS = [[0, 0], [23, 24], [6, 12], [17, 12]];      // graue Felder
 
   function classicTiles() {
     const out = [];
@@ -66,7 +66,7 @@
     }
     return out;
   }
-  const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), on: (c, r) => r >= 1 && r <= 23, red: RED, marks: MARKS };
+  const CLASSIC = { id: "classic", cols: COLS, rows: ROWS, tiles: classicTiles(), red: RED, marks: MARKS };
 
   // Modus „Simon“: große Insel mit welligem Rand, Flüssen und See, bei jedem Spiel neu
   // ausgewürfelt (der Seed steht im Spielstand, damit alle dieselbe Karte bauen).
@@ -440,12 +440,16 @@
 
   // Ausmaße inkl. Rand (mit optionaler vertikaler Neigung t)
   const PAD = R * 0.8;
-  const boundsOf = (m, t = 1) => ({
-    x: -R - PAD,
-    y: (-H / 2 - PAD + (m.id === "classic" ? H : 0)) * t - (t < 1 ? R * 1.4 : 0),
-    w: (m.cols - 1) * 1.5 * R + 2 * R + 2 * PAD,
-    h: ((m.rows - (m.id === "classic" ? 2 : 0)) * H + H / 2 + 2 * PAD) * t + (t < 1 ? R * 2.4 : 0),
-  });
+  const boundsOf = (m, t = 1) => m.id === "classic"
+    // Klassisch: genau der Ausschnitt wie im Regelwerk-Bild (links Platz für die Reihenzahlen,
+    // oben/unten knapp, die versetzten Randfelder werden angeschnitten)
+    ? { x: -R * 3.6, y: -H * 0.22, w: (m.cols - 1) * 1.5 * R + R + R * 3.6, h: H * 24.5 }
+    : {
+      x: -R - PAD,
+      y: (-H / 2 - PAD) * t - (t < 1 ? R * 1.4 : 0),
+      w: (m.cols - 1) * 1.5 * R + 2 * R + 2 * PAD,
+      h: (m.rows * H + H / 2 + 2 * PAD) * t + (t < 1 ? R * 2.4 : 0),
+    };
 
   // Zusammenhängende Felder einer Sorte bekommen eine gemeinsame 3D-Ansicht:
   // Berge und Kohle ein großes Objekt, Wald/Weide/Weizen werden über die ganze Fläche verteilt
@@ -670,7 +674,7 @@
       ${water}
       ${solid(m.marks, markFill, markStroke)}
       ${solid(m.red, "#ff3b3b", "#e02a2a")}
-      ${m.id === "classic" ? [12,11,10,9,8,7,6,5,4,3,2].map((n, i) => { const [x, y] = pos(0, 2 + i * 2); return n === 7 ? "" : `<text x="${x + R * 0.2}" y="${y + R * 0.3}" text-anchor="middle" font-size="${R * 0.9}" font-weight="700" fill="#8a7430" font-family="Georgia,serif">${n}</text>`; }).join("") : ""}
+      ${m.id === "classic" ? [12,11,10,9,8,7,6,5,4,3,2].map((n, i) => { const y = pos(0, 2 + i * 2)[1]; return n === 7 ? "" : `<text x="${-R * 2.2}" y="${y + R * 0.7}" text-anchor="middle" font-size="${R * 1.9}" font-weight="400" fill="#8a7430" font-family="Georgia,serif">${n}</text>`; }).join("") : ""}
       <g class="lg-layer-tiles">${tileEls}</g>
       <g class="lg-layer-highlight"></g>
       <polygon class="lg-hover" points="${hexPoints(0, 0, R, t)}" vector-effect="non-scaling-stroke" visibility="hidden"/>
