@@ -736,3 +736,7 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg-buildside .lg-act.lg-ag1 .lg-act-ic { background: rgba(123, 216, 143, .22); color: #a9eeb9; }
 .lg-buildside .lg-act.lg-ag2 .lg-act-ic { background: rgba(106, 183, 255, .22); color: #a8d5ff; }
 .lg-buildside .lg-act.lg-ag3 .lg-act-ic { background: rgba(255, 138, 101, .22); color: #ffc0ab; }
+
+/* Hinweisleiste (Zugende, Feldinfo) neben der Bauen-Karte statt dahinter */
+.lg-cell-info { left: 292px; max-width: calc(100% - 310px); }
+@media (max-width: 900px) { .lg-cell-info { left: 230px; max-width: calc(100% - 245px); } }
