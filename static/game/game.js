@@ -1284,6 +1284,22 @@
       buildSide.className = "lg-buildside";
       root.append(stage, side);
       root.append(buildSide); // Bauen & Baupreise: immer sichtbar links auf dem Spielfeld
+      // Mittlere Maustaste gedrückt halten und ziehen: Bauen-Karte frei verschieben
+      buildSide.addEventListener("mousedown", (e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        const rr = root.getBoundingClientRect(), br = buildSide.getBoundingClientRect();
+        const dx = e.clientX - br.left, dy = e.clientY - br.top;
+        buildSide.style.bottom = "auto"; buildSide.style.maxHeight = (rr.height - 20) + "px";
+        const mv = (ev) => {
+          const x = Math.max(0, Math.min(rr.width - 60, ev.clientX - rr.left - dx));
+          const y = Math.max(0, Math.min(rr.height - 40, ev.clientY - rr.top - dy));
+          buildSide.style.left = x + "px"; buildSide.style.top = y + "px";
+        };
+        const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); };
+        addEventListener("mousemove", mv); addEventListener("mouseup", up);
+      });
+      buildSide.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
       let board = window.LucaBoard.create(stage, "classic");
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
 
