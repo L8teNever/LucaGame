@@ -318,84 +318,115 @@
 
   // Bilder der Felder im Einheits-Sechseck (Radius 1), werden pro Feld skaliert.
   const TILE_ART = {
-    // Einheitlicher, flacher Stil: eine Grundfarbe, ein klares Motiv in der Mitte, zwei Farbtöne.
-    // Abgeerntetes Feld: Sand mit Dünen und kleinem Kaktus
+    // Stil wie im Brettspiel-Klassiker: farbige Landschaft pro Feld, Licht von links oben,
+    // helle Seite / dunkle Seite an jedem Motiv. Alles im Einheits-Sechseck (Radius 1).
+    // Wüste: Dünen, Sonne und Kaktus
     wueste: {
-      base: "#f0dca6", edge: "#c9aa66",
-      art: `<path d="M-1 .3 Q-.4 -.05 .2 .25 T1 .1 V1 H-1 Z" fill="#e6c887"/>
-            <path d="M-1 .65 Q-.3 .35 .4 .6 T1 .5 V1 H-1 Z" fill="#d9b672"/>
-            <rect x="-.07" y="-.42" width=".14" height=".62" rx=".07" fill="#4f9a5b" transform="translate(.05 0)"/>
-            <rect x="-.32" y="-.12" width=".1" height=".3" rx=".05" fill="#4f9a5b" transform="translate(.05 0)"/><rect x="-.32" y=".08" width=".3" height=".1" rx=".05" fill="#4f9a5b" transform="translate(.05 0)"/>
-            <rect x=".22" y="-.24" width=".1" height=".3" rx=".05" fill="#4f9a5b" transform="translate(.05 0)"/><rect x=".02" y=".0" width=".3" height=".1" rx=".05" fill="#4f9a5b" transform="translate(.05 0)"/>`,
+      base: "#f2d896", edge: "#b8934a",
+      art: `<defs><linearGradient id="cw-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2c8"/><stop offset="1" stop-color="#eccb82"/></linearGradient></defs>
+            <rect x="-1" y="-1" width="2" height="2" fill="url(#cw-bg)"/>
+            <circle cx="-.5" cy="-.5" r=".24" fill="#ffd45a"/><circle cx="-.5" cy="-.5" r=".34" fill="#ffd45a" opacity=".3"/>
+            <path d="M-1 .15 Q-.4 -.15 .25 .1 T1 -.05 V1 H-1 Z" fill="#e8c27a"/>
+            <path d="M-1 .45 Q-.2 .15 .5 .4 T1 .3 V1 H-1 Z" fill="#d9ae62"/>
+            <path d="M-1 .75 Q-.3 .55 .4 .72 T1 .66 V1 H-1 Z" fill="#c99a52"/>
+            <g transform="translate(.36 -.02)"><rect x="-.07" y="-.4" width=".14" height=".66" rx=".07" fill="#3f8f4f"/><rect x="-.32" y="-.12" width=".1" height=".3" rx=".05" fill="#3f8f4f"/><rect x="-.32" y=".08" width=".3" height=".1" rx=".05" fill="#3f8f4f"/><rect x=".22" y="-.26" width=".1" height=".3" rx=".05" fill="#3f8f4f"/><rect x=".02" y="-.02" width=".3" height=".1" rx=".05" fill="#3f8f4f"/><rect x="-.07" y="-.4" width=".06" height=".66" rx=".03" fill="#5fb06c"/></g>`,
     },
-    // Weizen: goldener Grund, drei Ähren
+    // Weizen: goldene Felder mit Furchen und Ähren
     weizen: {
-      base: "#f3c74a", edge: "#c8962a",
+      base: "#f1bf3a", edge: "#b67f12",
       art: (() => {
         const ear = (x, y, sc) => {
-          let g = `<path d="M0 .75 V-.5" stroke="#b8791e" stroke-width=".07" stroke-linecap="round"/>`;
+          let g = `<path d="M0 .5 V-.45" stroke="#a8691a" stroke-width=".06" stroke-linecap="round"/>`;
           for (let k = 0; k < 4; k++) {
-            const yy = -.42 + k * .22;
-            g += `<ellipse cx="-.13" cy="${yy}" rx=".07" ry=".14" fill="#fff0a8" transform="rotate(-35 -.13 ${yy})"/><ellipse cx=".13" cy="${yy}" rx=".07" ry=".14" fill="#fff0a8" transform="rotate(35 .13 ${yy})"/>`;
+            const yy = -.36 + k * .17;
+            g += `<ellipse cx="-.1" cy="${yy}" rx=".06" ry=".12" fill="#fff0a6" stroke="#b8791e" stroke-width=".02" transform="rotate(-38 -.1 ${yy})"/><ellipse cx=".1" cy="${yy}" rx=".06" ry=".12" fill="#fff0a6" stroke="#b8791e" stroke-width=".02" transform="rotate(38 .1 ${yy})"/>`;
           }
-          return `<g transform="translate(${x} ${y}) scale(${sc})">${g}<ellipse cx="0" cy="-.62" rx=".07" ry=".15" fill="#fff0a8"/></g>`;
+          return `<g transform="translate(${x} ${y}) scale(${sc})">${g}<ellipse cx="0" cy="-.55" rx=".06" ry=".13" fill="#fff0a6" stroke="#b8791e" stroke-width=".02"/></g>`;
         };
-        return `<rect x="-1" y=".5" width="2" height=".6" fill="#e3a92f"/>${ear(-.5, .12, .8)}${ear(.5, .12, .8)}${ear(0, .0, 1)}`;
+        let rows = "";
+        [[-.18, .5, [-.7, -.35, 0, .35, .7]], [.14, .68, [-.55, -.18, .18, .55]], [.5, .9, [-.6, 0, .6]]].forEach(([y, sc, xs]) => { xs.forEach((x) => { rows += ear(x, y, sc * .72); }); });
+        return `<defs><linearGradient id="cf-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe58a"/><stop offset="1" stop-color="#e09f26"/></linearGradient></defs>
+          <rect x="-1" y="-1" width="2" height="2" fill="url(#cf-bg)"/>
+          <circle cx=".6" cy="-.55" r=".28" fill="#fff6cf" opacity=".75"/>
+          <path d="M-1 -.05 Q0 -.2 1 -.05 M-1 .3 Q0 .12 1 .3 M-1 .65 Q0 .5 1 .65" stroke="#d0932a" stroke-width=".05" fill="none"/>${rows}`;
       })(),
     },
-    // Holz: grüner Grund, drei Tannen
+    // Holz: dichter Tannenwald
     holz: {
-      base: "#3f9a63", edge: "#1f6a40",
+      base: "#2f8a43", edge: "#17572a",
       art: (() => {
-        const tree = (x, y, sc) => `<g transform="translate(${x} ${y}) scale(${sc})">
-          <rect x="-.07" y=".42" width=".14" height=".26" fill="#7b4d2a"/>
-          <polygon points="0,-.7 -.4,-.1 .4,-.1" fill="#1f6a40"/><polygon points="0,-.45 -.5,.2 .5,.2" fill="#267a4a"/><polygon points="0,-.15 -.58,.5 .58,.5" fill="#2e8d55"/>
-          <polygon points="0,-.7 .4,-.1 .1,-.1" fill="#1a5a37" opacity=".5"/></g>`;
-        return `<ellipse cx="0" cy=".85" rx="1.1" ry=".4" fill="#2f7f4f"/>${tree(-.5, .12, .62)}${tree(.52, .1, .64)}${tree(0, -.02, .85)}`;
+        const tree = (x, y, sc, dark) => `<g transform="translate(${x} ${y}) scale(${sc})">
+          <rect x="-.06" y=".4" width=".12" height=".26" fill="#6e4524"/>
+          <polygon points="0,-.72 -.34,-.18 0,-.18" fill="${dark ? "#2c8a4b" : "#3fa85e"}"/><polygon points="0,-.72 .34,-.18 0,-.18" fill="${dark ? "#17602f" : "#238045"}"/>
+          <polygon points="0,-.4 -.46,.2 0,.2" fill="${dark ? "#2c8a4b" : "#3fa85e"}"/><polygon points="0,-.4 .46,.2 0,.2" fill="${dark ? "#17602f" : "#238045"}"/>
+          <polygon points="0,-.08 -.56,.54 0,.54" fill="${dark ? "#2c8a4b" : "#3fa85e"}"/><polygon points="0,-.08 .56,.54 0,.54" fill="${dark ? "#17602f" : "#238045"}"/></g>`;
+        return `<defs><linearGradient id="ch-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58b66a"/><stop offset="1" stop-color="#216b36"/></linearGradient></defs>
+          <rect x="-1" y="-1" width="2" height="2" fill="url(#ch-bg)"/>
+          <ellipse cx="0" cy=".78" rx="1.1" ry=".35" fill="#1f6a35"/>
+          ${tree(-.62, -.08, .5, true)}${tree(.62, -.08, .5, true)}${tree(0, -.18, .6, true)}${tree(-.36, .2, .62, false)}${tree(.4, .22, .62, false)}`;
       })(),
     },
-    // Fleisch/Schafe: Wiese mit Schaf
+    // Fleisch/Schafe: Weide mit Hügeln, Zaun und Schafen
     schafe: {
-      base: "#a6d86e", edge: "#66a02e",
-      art: `<path d="M-1 .35 Q-.3 .05 .4 .3 T1 .2 V1 H-1 Z" fill="#8cc956"/>
-            <path d="M-1 .75 Q-.2 .5 .6 .7 T1 .65 V1 H-1 Z" fill="#74b640"/>
-            <g transform="translate(-.02 .08)">
-              <rect x="-.3" y=".18" width=".07" height=".26" rx=".03" fill="#3a3a44"/><rect x=".2" y=".18" width=".07" height=".26" rx=".03" fill="#3a3a44"/>
-              <circle cx="-.3" cy="-.02" r=".24" fill="#fff"/><circle cx="-.08" cy="-.2" r=".28" fill="#fff"/><circle cx=".18" cy="-.05" r=".28" fill="#fff"/><circle cx=".0" cy=".12" r=".27" fill="#fff"/><circle cx="-.2" cy=".14" r=".2" fill="#f0f2f5"/>
-              <ellipse cx=".46" cy=".0" rx=".16" ry=".19" fill="#3a3a44"/><circle cx=".5" cy="-.04" r=".03" fill="#fff"/>
-            </g>`,
-    },
-    // Stein: warmgraue Felsbrocken auf hellem Sand
-    stein: {
-      base: "#f4a65a", edge: "#b85f1c",
-      art: `<ellipse cx="0" cy=".72" rx=".95" ry=".2" fill="#dc8a3e"/>
-            ${[[-.38, .22, .46], [.4, .32, .36], [.0, -.22, .5]].map(([x, y, r]) =>
-              `<polygon points="${x - r},${y + r * .35} ${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x - r * .6},${y + r * .8}" fill="#d9782b"/>
-               <polygon points="${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r * .05},${y - r * .05} ${x - r * .6},${y}" fill="#ffd5a0"/>
-               <polygon points="${x + r * .05},${y - r * .05} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x + r * .15},${y + r * .45}" fill="#a8500f"/>`).join("")}`,
-    },
-    // Eisen: Stahlblauer Grund, gestapelte Barren
-    eisen: {
-      base: "#939cab", edge: "#5d6573",
+      base: "#8fd25a", edge: "#4d8f24",
       art: (() => {
-        // Barren: Vorderseite (Trapez) + helle Oberseite, mit Glanzstreifen
-        const bar = (x, y) => `<polygon points="${x - .38},${y + .32} ${x - .31},${y + .06} ${x + .31},${y + .06} ${x + .38},${y + .32}" fill="#dfe4ea"/>
-          <polygon points="${x - .38},${y + .32} ${x - .35},${y + .2} ${x + .35},${y + .2} ${x + .38},${y + .32}" fill="#a5adb9"/>
-          <polygon points="${x - .31},${y + .06} ${x - .2},${y - .12} ${x + .2},${y - .12} ${x + .31},${y + .06}" fill="#ffffff"/>
-          <polygon points="${x - .24},${y + .1} ${x - .12},${y + .1} ${x - .17},${y + .18} ${x - .28},${y + .18}" fill="#eef1f5"/>`;
-        const star = (x, y, r) => `<path d="M${x} ${y - r} L${x + r * .25} ${y - r * .25} L${x + r} ${y} L${x + r * .25} ${y + r * .25} L${x} ${y + r} L${x - r * .25} ${y + r * .25} L${x - r} ${y} L${x - r * .25} ${y - r * .25} Z" fill="#fff"/>`;
-        return `<ellipse cx="0" cy=".78" rx=".95" ry=".2" fill="#767f8d"/>
-                <g transform="translate(0 -.12) scale(1.22)">${bar(-.4, .38)}${bar(.4, .38)}${bar(0, .02)}</g>${star(.5, -.5, .14)}${star(-.58, -.35, .09)}`;
+        const sheep = (x, y, sc, dir) => `<g transform="translate(${x} ${y}) scale(${sc * dir} ${sc})">
+          <rect x="-.2" y=".12" width=".06" height=".2" rx=".03" fill="#3a3a44"/><rect x=".13" y=".12" width=".06" height=".2" rx=".03" fill="#3a3a44"/>
+          <circle cx="-.24" cy=".0" r=".2" fill="#e4e8ee"/><circle cx="-.06" cy="-.16" r=".24" fill="#fff"/><circle cx=".16" cy="-.06" r=".24" fill="#fff"/><circle cx="-.02" cy=".08" r=".24" fill="#f3f5f8"/>
+          <ellipse cx=".4" cy="-.02" rx=".14" ry=".17" fill="#3a3a44"/><circle cx=".44" cy="-.06" r=".025" fill="#fff"/></g>`;
+        return `<defs><linearGradient id="cs-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfeaff"/><stop offset=".42" stop-color="#e4f5d0"/><stop offset=".43" stop-color="#9edb64"/><stop offset="1" stop-color="#5fb33a"/></linearGradient></defs>
+          <rect x="-1" y="-1" width="2" height="2" fill="url(#cs-bg)"/>
+          <ellipse cx="-.45" cy="-.5" rx=".22" ry=".08" fill="#fff"/><ellipse cx="-.3" cy="-.55" rx=".16" ry=".08" fill="#fff"/>
+          <path d="M-1 -.05 Q-.4 -.3 .2 -.08 T1 -.12 V1 H-1 Z" fill="#86cc4f"/>
+          <path d="M-1 .3 Q-.2 .08 .6 .3 T1 .25 V1 H-1 Z" fill="#6fbf3d"/>
+          <path d="M-.9 .12 H-.45 M-.82 .02 V.2 M-.62 .02 V.2 M-.9 .08 H-.45" stroke="#a9763a" stroke-width=".04"/>
+          ${sheep(-.38, .3, .8, 1)}${sheep(.5, .55, .5, 1)}
+          <circle cx="-.7" cy=".6" r=".03" fill="#fff"/><circle cx=".1" cy=".72" r=".03" fill="#ffd54a"/><circle cx=".82" cy=".25" r=".03" fill="#fff"/>`;
       })(),
     },
-    // Kohle: dunkler Grund, glänzende schwarze Brocken
+    // Stein: orange Felshügel mit Brocken
+    stein: {
+      base: "#f0963f", edge: "#a8530f",
+      art: `<defs><linearGradient id="cst-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd9a6"/><stop offset="1" stop-color="#e57f2c"/></linearGradient></defs>
+            <rect x="-1" y="-1" width="2" height="2" fill="url(#cst-bg)"/>
+            <polygon points="-1,.2 -.7,-.35 -.45,-.1 -.2,-.5 .1,.05 .35,-.25 .65,-.05 1,.2 1,1 -1,1" fill="#d9772a"/>
+            <polygon points="-1,.2 -.7,-.35 -.55,-.12 -.8,.25" fill="#f2a255"/><polygon points="-.2,-.5 -.05,-.2 -.35,-.05 -.45,-.1" fill="#f2a255"/>
+            <ellipse cx="0" cy=".78" rx="1" ry=".26" fill="#c2631b"/>
+            ${[[-.42, .32, .4], [.4, .38, .32], [.0, .08, .42]].map(([x, y, r]) =>
+              `<polygon points="${x - r},${y + r * .35} ${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x - r * .6},${y + r * .8}" fill="#c4651a"/>
+               <polygon points="${x - r * .75},${y - r * .5} ${x - r * .1},${y - r} ${x + r * .65},${y - r * .6} ${x + r * .05},${y - r * .05} ${x - r * .6},${y}" fill="#ffd0a0"/>
+               <polygon points="${x + r * .05},${y - r * .05} ${x + r * .65},${y - r * .6} ${x + r},${y + r * .3} ${x + r * .45},${y + r * .8} ${x + r * .15},${y + r * .45}" fill="#92440c"/>`).join("")}`,
+    },
+    // Eisen: silberne Berge mit Schneekappen und Barren
+    eisen: {
+      base: "#93a0b2", edge: "#566274",
+      art: (() => {
+        const bar = (x, y) => `<polygon points="${x - .3},${y + .24} ${x - .24},${y + .04} ${x + .24},${y + .04} ${x + .3},${y + .24}" fill="#dfe5ec"/>
+          <polygon points="${x - .3},${y + .24} ${x - .27},${y + .15} ${x + .27},${y + .15} ${x + .3},${y + .24}" fill="#a3aebc"/>
+          <polygon points="${x - .24},${y + .04} ${x - .15},${y - .1} ${x + .15},${y - .1} ${x + .24},${y + .04}" fill="#fff"/>`;
+        return `<defs><linearGradient id="ce-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d6e8"/><stop offset="1" stop-color="#7c8aa0"/></linearGradient></defs>
+          <rect x="-1" y="-1" width="2" height="2" fill="url(#ce-bg)"/>
+          <polygon points="-1,.5 -.6,-.3 -.25,.1 .1,-.55 .55,.2 .8,-.1 1,.5 1,1 -1,1" fill="#8e9bb0"/>
+          <polygon points="-.6,-.3 -.25,.1 -.45,.2 -.8,.1" fill="#b9c5d6"/>
+          <polygon points=".1,-.55 .55,.2 .25,.28 -.1,-.1" fill="#6c7a90"/><polygon points=".1,-.55 -.1,-.1 -.42,.18 -.25,.1" fill="#c3cede"/>
+          <polygon points=".1,-.55 .22,-.33 .1,-.28 .0,-.36 -.1,-.3 -.02,-.4" fill="#fff"/><polygon points="-.6,-.3 -.5,-.14 -.6,-.18 -.7,-.14" fill="#fff"/>
+          <path d="M-1 .62 Q-.3 .45 .5 .62 T1 .58 V1 H-1 Z" fill="#6d7b90"/>
+          <g transform="translate(0 .12) scale(1)">${bar(-.3, .26)}${bar(.3, .26)}${bar(0, .06)}</g>
+          <path d="M.62 -.38 l.05 .1 l.1 .05 l-.1 .05 l-.05 .1 l-.05 -.1 l-.1 -.05 l.1 -.05 Z" fill="#fff"/>`;
+      })(),
+    },
+    // Kohle: schwarze Hügel und glänzender Kohlehaufen
     kohle: {
-      base: "#101012", edge: "#000000",
-      art: `<ellipse cx="0" cy=".75" rx=".95" ry=".2" fill="#08080a"/>
-            ${[[-.4, .25, .42], [.4, .3, .36], [.0, -.2, .46]].map(([x, y, r]) =>
-              `<polygon points="${x - r},${y + r * .3} ${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r},${y + r * .4} ${x + r * .3},${y + r * .85} ${x - r * .6},${y + r * .8}" fill="#050506" stroke="#3a3a44" stroke-width=".03"/>
-               <polygon points="${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r * .1},${y - r * .1}" fill="#6d6c80"/>
-               <path d="M${x - r * .3} ${y + r * .15} l${r * .3} ${r * .3}" stroke="#c4c8e0" stroke-width=".05" stroke-linecap="round"/>`).join("")}`,
+      base: "#17171c", edge: "#000000",
+      art: `<defs><linearGradient id="ck-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4a58"/><stop offset="1" stop-color="#0b0b0e"/></linearGradient></defs>
+            <rect x="-1" y="-1" width="2" height="2" fill="url(#ck-bg)"/>
+            <polygon points="-1,.3 -.65,-.35 -.3,.0 .05,-.5 .5,.1 .8,-.2 1,.3 1,1 -1,1" fill="#1d1d24"/>
+            <polygon points="-.65,-.35 -.3,.0 -.5,.1 -.85,.0" fill="#3c3c4a"/><polygon points=".05,-.5 .5,.1 .3,.15 -.05,-.2" fill="#2a2a34"/><polygon points=".05,-.5 -.05,-.2 -.3,.0 -.15,-.12" fill="#4d4d5e"/>
+            <ellipse cx="0" cy=".8" rx="1" ry=".26" fill="#050507"/>
+            ${[[-.46, .38, .36], [.46, .42, .3], [.0, .16, .42], [-.12, .56, .22], [.22, .55, .2]].map(([x, y, r]) =>
+              `<polygon points="${x - r},${y + r * .3} ${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r},${y + r * .4} ${x + r * .3},${y + r * .85} ${x - r * .6},${y + r * .8}" fill="#101014" stroke="#464656" stroke-width=".03"/>
+               <polygon points="${x - r * .7},${y - r * .6} ${x + r * .1},${y - r} ${x + r * .8},${y - r * .5} ${x + r * .1},${y - r * .1}" fill="#7c7c92"/>
+               <path d="M${x - r * .3} ${y + r * .15} l${r * .3} ${r * .3}" stroke="#d8dcf0" stroke-width=".04" stroke-linecap="round"/>`).join("")}`,
     },
   };
 
@@ -712,7 +743,7 @@
   // Farben der Rohstoffe auf der Minimap
   const MINI_COL = {
     weizen: "#e8c244", holz: "#2b6b20", schafe: "#a8dc64",
-    stein: "#f4a65a", eisen: "#939cab", kohle: "#101012", wueste: "#d8bf84",
+    stein: "#f0963f", eisen: "#93a0b2", kohle: "#17171c", wueste: "#d8bf84",
   };
 
   // ---------- Ansicht + Zoom ----------
