@@ -186,7 +186,7 @@
   // Spielmodi: „classic“ = das ursprüngliche Spiel. „simon“ = große Karte ohne Markt,
   // Einheiten dürfen mehrmals pro Zug (z. B. 5 Schritte oder 4 Schritte + Abbauen),
   // Aktionen pro Zug je Zeitalter.
-  const MODES = { classic: "Klassisch", simon: "Simon", simon2: "Simon 2" };
+  const MODES = { classic: "Klassisch", simon: "Simon", simon2: "Simon 2", classic3d: "Klassisch 3D" };
   const SIMON_ACTIONS = [3, 5, 7, 10]; // Hütten, Dörfer, Städte, Fabriken
   const isSimon = (st) => st.mode === "simon" || st.mode === "simon2";
   const maxActions = (st, who) => (isSimon(st) ? SIMON_ACTIONS[ageOf(st, who)] : ACTIONS);
@@ -2029,15 +2029,16 @@
         if (!st) {
           // Neues Spiel: Modus & Simon-Einstellungen aus der Lobby (vom Host gewählt)
           let mode = "classic";
-          try { const v = localStorage.getItem("lg-mode"); mode = v === "simon" || v === "simon2" ? v : "classic"; } catch {}
-          let fog = mode !== "classic";
-          if (mode !== "classic") {
+          try { const v = localStorage.getItem("lg-mode"); mode = v === "simon" || v === "simon2" || v === "classic3d" ? v : "classic"; } catch {}
+          const simonLike = mode === "simon" || mode === "simon2"; // Klassisch 3D spielt exakt wie Klassisch
+          let fog = simonLike;
+          if (simonLike) {
             try { const f = localStorage.getItem("lg-simon-fog"); if (f !== null) fog = f === "1"; } catch {}
           }
-          let auto = mode !== "classic";
+          let auto = simonLike;
           try { if (auto && localStorage.getItem("lg-simon-auto") === "0") auto = false; } catch {}
           st = { players: {}, order: [], pieces: [], turn: null, round: 1, mode, fog, auto };
-          if (mode !== "classic") {
+          if (simonLike) {
             // Jedes Spiel eine neue Zufallskarte, Basen für alle, die gerade in der Lobby sind
             let size = "normal", res = "normal";
             try { size = localStorage.getItem("lg-simon-size") || size; res = localStorage.getItem("lg-simon-res") || res; } catch {}
@@ -2123,11 +2124,11 @@
         const id = st && isSimon(st) ? "simon" : "classic";
         const o = id === "simon" ? st.map : undefined;
         // Simon 2: gleiche Karte, aber echtes 3D (Three.js)
-        const three = st?.mode === "simon2" && !!window.LucaBoard3D;
+        const three = (st?.mode === "simon2" || st?.mode === "classic3d") && !!window.LucaBoard3D;
         const k = (o ? [o.seed ?? "", o.size || "normal", o.players || 4, o.res || "normal"].join(":") : id) + (three ? ":3d" : "");
         if (board.mapKey === k) return;
         board.destroy();
-        board = three ? window.LucaBoard3D.create(stage, o) : window.LucaBoard.create(stage, id, o);
+        board = three ? window.LucaBoard3D.create(stage, id === "classic" ? { classic: true } : o) : window.LucaBoard.create(stage, id, o);
         stage.append(info, menu);
         drawn.clear();
         bindBoard();

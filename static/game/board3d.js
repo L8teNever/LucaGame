@@ -46,11 +46,12 @@
   };
 
   function create(root, opts) {
-    const m = simonFor(opts);
+    const m = opts?.classic ? LB.classicFor() : simonFor(opts);
     const cells = new Map();
     for (let c = 0; c < m.cols; c++) for (let r = 0; r < m.rows; r++)
       if (m.on(c, r)) cells.set(keyOf(c, r), { col: c, row: r, key: keyOf(c, r), kind: "empty", type: null, data: {} });
     for (const [c, r] of m.marks) cells.get(keyOf(c, r)).kind = "mark";
+    for (const [c, r] of m.red || []) Object.assign(cells.get(keyOf(c, r)), { kind: "tile", type: "weizen", spawn: true }); // Klassisch: rote Mitte
     for (const t of m.tiles) Object.assign(cells.get(keyOf(t.col, t.row)), { kind: "tile", type: t.type });
     const cell = (col, row) => cells.get(keyOf(col, row)) || null;
     const nbCells = (c) => nbOf(c.col, c.row, m).map(([a, b]) => cell(a, b));

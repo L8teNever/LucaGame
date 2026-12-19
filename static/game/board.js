@@ -1436,5 +1436,7 @@
   }
   const MAPS = () => (maps ??= { classic: CLASSIC, get simon() { return simonFor(); } });
 
-  window.LucaBoard = { create, simonFor, SIMON_SIZES, SIMON_RES, center, cellAt, hexPoints, neighbors, MAPS, COLS, ROWS, R, NAMES };
+  // Klassisches Brett für die 3D-Ansicht: alle Felder des Rasters, rote Mitte als Rohstofffelder
+  const classicFor = () => ({ ...CLASSIC, on: () => true, key: "classic", starts: null, deco: null });
+  window.LucaBoard = { create, simonFor, classicFor, SIMON_SIZES, SIMON_RES, center, cellAt, hexPoints, neighbors, MAPS, COLS, ROWS, R, NAMES };
 })();
