@@ -1107,9 +1107,9 @@
       document.documentElement.classList.toggle("lg-dragging", on);
     }
     const DRAG_PX = 5;
-    let drag = null;
+    let drag = null, noCtx = false; // noCtx: nach Rechtsklick-Ziehen kein Kontext-Klick
     function onDown(e) {
-      if (e.button !== 0 && e.button !== 1) return;
+      if (e.button > 2) return;
       e.preventDefault();
       drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: e.button === 1 };
       try { svg.setPointerCapture(e.pointerId); } catch {}
@@ -1130,6 +1130,7 @@
     function onUp(e) {
       if (!drag || e.pointerId !== drag.id) return;
       const wasClick = e.type === "pointerup" && drag.button === 0 && !drag.moved;
+      if (drag.button === 2 && drag.moved) { noCtx = true; setTimeout(() => { noCtx = false; }, 150); }
       drag = null;
       setDragging(false);
       const c = cellFromEvent(e);
@@ -1139,6 +1140,7 @@
     const onLeave = () => { if (!drag) setHover(null); };
     function onContext(e) {
       e.preventDefault();
+      if (noCtx) return;
       const c = cellFromEvent(e);
       if (c) emit("context", c, e);
     }
