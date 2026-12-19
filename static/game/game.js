@@ -1591,9 +1591,16 @@
         const uLock = (k) => (st.players[me] ? buyable(st, me, k) : "");
         const ok = (cost, lock) => mine && !lock && canAfford(inv, cost);
         // Einmal-Gebäude verschwinden, solange eins steht
-        const btns = Object.entries(BUILDINGS)
-          .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)) && (k !== "wall" || isSimon(st)) && (k !== "stable" || !isSimon(st)))
-          .map(([k]) => button(`lg-build ${k}`, BUILD_LABEL[k] + (BUILDINGS[k].age ? `<small class="lg-age">${AGES[BUILDINGS[k].age]}</small>` : ""), costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv));
+        const bAll = Object.entries(BUILDINGS)
+          .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)) && (k !== "wall" || isSimon(st)) && (k !== "stable" || !isSimon(st)));
+        // nach Zeitalter gruppiert, jede Gruppe mit eigener Farbe
+        const btns = [];
+        AGES.forEach((an, ai) => {
+          const grp = bAll.filter(([, b]) => (b.age || 0) === ai);
+          if (!grp.length) return;
+          btns.push(`<div class="lg-agehead lg-ag${ai}">${an}</div>`);
+          grp.forEach(([k]) => btns.push(button(`lg-build ${k}`, BUILD_LABEL[k], costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv).replace('class="', `class="lg-ag${ai} `)));
+        });
         const cards = st.cards?.[me] || [];
         // Karten nach Sorte; wirken nur, solange das Zeitalter des Gebäudes erreicht ist
         const myAge = ageOf(st, me);
@@ -1664,7 +1671,7 @@
         buildSide.innerHTML = `<div class="lg-sec${buildShut ? " lg-shut" : ""}"><button class="lg-sec-title lg-bs-head" type="button"><span>Bauen &amp; Baupreise</span><span class="lg-gm-chev">▾</span></button><div class="lg-btns">${btns.join("")}</div>`
           + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`;
         buildSide.querySelector(".lg-bs-head").onclick = () => { buildShut = !buildShut; buildSide.firstElementChild.classList.toggle("lg-shut", buildShut); };
-        buildSide.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
+        buildSide.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", [...b.classList].find((c) => BUILDINGS[c])); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
         hud.querySelectorAll(".lg-orders li").forEach((li) => {
           const id = li.dataset.id;
@@ -2004,7 +2011,12 @@
       async function hostStart() {
         if (!st && ctx.load) {
           loading = true;
-          const saved = await ctx.load().catch(() => null);
+          // Nie ein neues Spiel starten, solange die Verbindung fehlt (z. B. nach einem Update):
+          // sonst würde der gesicherte Stand überschrieben.
+          let saved;
+          for (;;) {
+            try { saved = await ctx.load(); break; } catch { if (!alive) return; await new Promise((r) => setTimeout(r, 1000)); }
+          }
           loading = false;
           if (!alive) return;
           if (saved && !st) st = saved;

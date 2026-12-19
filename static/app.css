@@ -720,3 +720,19 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg-buildside .lg-act-txt { gap: 6px; font-weight: 700; font-size: 14px; min-width: 0; }
 .lg-buildside .lg-age { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: #8b91a7; }
 .lg-buildside .lg-act:disabled { opacity: .62; }
+
+/* Bauen-Karte: Gruppen nach Zeitalter, je eine Farbe */
+.lg-agehead { margin: 8px 2px 2px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; width: fit-content; color: #14172a; }
+.lg-agehead:first-child { margin-top: 0; }
+.lg-agehead.lg-ag0 { background: #c9a679; }
+.lg-agehead.lg-ag1 { background: #7bd88f; }
+.lg-agehead.lg-ag2 { background: #6ab7ff; }
+.lg-agehead.lg-ag3 { background: #ff8a65; }
+.lg-buildside .lg-act.lg-ag0 { border-left: 5px solid #c9a679; }
+.lg-buildside .lg-act.lg-ag1 { border-left: 5px solid #7bd88f; }
+.lg-buildside .lg-act.lg-ag2 { border-left: 5px solid #6ab7ff; }
+.lg-buildside .lg-act.lg-ag3 { border-left: 5px solid #ff8a65; }
+.lg-buildside .lg-act.lg-ag0 .lg-act-ic { background: rgba(201, 166, 121, .25); color: #e6cfae; }
+.lg-buildside .lg-act.lg-ag1 .lg-act-ic { background: rgba(123, 216, 143, .22); color: #a9eeb9; }
+.lg-buildside .lg-act.lg-ag2 .lg-act-ic { background: rgba(106, 183, 255, .22); color: #a8d5ff; }
+.lg-buildside .lg-act.lg-ag3 .lg-act-ic { background: rgba(255, 138, 101, .22); color: #ffc0ab; }

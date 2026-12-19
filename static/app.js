@@ -325,11 +325,12 @@
       save: (st) => {
         if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: "save_state", state: st }));
       },
-      load: () => new Promise((resolve) => {
-        if (state.ws?.readyState !== WebSocket.OPEN) return resolve(null);
+      // null = Server hat keinen Stand; Fehler (keine Verbindung / keine Antwort) = später nochmal versuchen
+      load: () => new Promise((resolve, reject) => {
+        if (state.ws?.readyState !== WebSocket.OPEN) return reject(new Error("offline"));
         loadWaiters.push(resolve);
         state.ws.send(JSON.stringify({ type: "load_state" }));
-        setTimeout(() => resolve(null), 4000);
+        setTimeout(() => reject(new Error("timeout")), 6000);
       }),
       onMessage: (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
       onPlayers: (cb) => { playerListeners.add(cb); return () => playerListeners.delete(cb); },
