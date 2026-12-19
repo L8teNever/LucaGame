@@ -695,3 +695,19 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 .lg-board-root.lg-dark .lg-hover { fill: rgba(255, 255, 255, .12); }
 .lg-darkbtn { width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); color: var(--text); }
 .lg-darkbtn:hover { border-color: var(--accent); }
+
+/* ---------- Bauen & Baupreise: modern, gut lesbar ---------- */
+.lg-cost { gap: 5px; margin-top: 2px; }
+.lg-c { gap: 5px; padding: 2px 9px 2px 3px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: #e8eaf2; font-size: 12px; line-height: 1; }
+.lg-c svg { width: 24px; height: 24px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.lg-c b { font-size: 14px; font-weight: 800; }
+.lg-c i { font-style: normal; color: #b4bbd4; font-size: 11px; font-weight: 600; }
+.lg-c.lg-short { background: rgba(255, 92, 108, .16); color: #ff8a96; }
+.lg-c.lg-short i { color: #ff8a96; }
+.lg-buildside .lg-btns { gap: 8px; }
+.lg-buildside .lg-act { padding: 10px 12px; gap: 12px; align-items: center; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .1); background: linear-gradient(160deg, #2b3252, #222842); }
+.lg-buildside .lg-act:hover:not(:disabled) { background: linear-gradient(160deg, #36406a, #2a3254); border-color: var(--accent); }
+.lg-buildside .lg-act-ic { width: 38px; height: 38px; border-radius: 12px; background: rgba(124, 92, 255, .22); color: #c9bcff; }
+.lg-buildside .lg-act-txt { gap: 6px; font-weight: 700; font-size: 14px; min-width: 0; }
+.lg-buildside .lg-age { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: #8b91a7; }
+.lg-buildside .lg-act:disabled { opacity: .62; }

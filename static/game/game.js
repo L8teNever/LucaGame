@@ -1383,7 +1383,7 @@
       // Kosten als kleine Rohstoff-Symbole; fehlende rot
       const costIcons = (cost, inv = {}) => `<span class="lg-cost" title="${esc(costText(cost))}">`
         + Object.entries(cost).map(([r, n]) => `<span class="lg-c${(inv[r] || 0) < n ? " lg-short" : ""}">`
-          + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg>${n}</span>`).join("") + "</span>";
+          + `<svg viewBox="-1.15 -1.15 2.4 2.4"><use href="#lg-tile-${r}"/></svg><b>${n}</b><i>${RES_NAME[r]}</i></span>`).join("") + "</span>";
       const button = (cls, label, cost, ok, lock, inv) =>
         `<button class="lg-btn lg-act ${cls}${placing && cls.split(" ")[1] === placing.kind ? " lg-on" : ""}" ${ok ? "" : "disabled"}${lock ? ` title="${esc(lock)}"` : ""}>`
         + `<span class="lg-act-ic">${icon(lock ? "lock" : "hammer")}</span><span class="lg-act-txt">${label}${cost ? costIcons(cost, inv) : ""}</span></button>`;
@@ -1578,7 +1578,7 @@
         // Einmal-Gebäude verschwinden, solange eins steht
         const btns = Object.entries(BUILDINGS)
           .filter(([k, b]) => !(b.once && st.pieces.some((p) => p.owner === me && p.kind === k)) && (k !== "wall" || isSimon(st)) && (k !== "stable" || !isSimon(st)))
-          .map(([k]) => button(`lg-build ${k}`, BUILD_LABEL[k], costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv));
+          .map(([k]) => button(`lg-build ${k}`, BUILD_LABEL[k] + (BUILDINGS[k].age ? `<small class="lg-age">${AGES[BUILDINGS[k].age]}</small>` : ""), costOf(st, me, k), ok(costOf(st, me, k), bLock(k)), bLock(k), inv));
         const cards = st.cards?.[me] || [];
         // Karten nach Sorte; wirken nur, solange das Zeitalter des Gebäudes erreicht ist
         const myAge = ageOf(st, me);
@@ -1646,7 +1646,7 @@
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Rohstoffe</span></div><div class="lg-inv">${items}</div></div>`
           + fxSec + cardSec
           + `<div class="lg-foot">${endBtn}</div>`;
-        buildSide.innerHTML = `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen</span></div><div class="lg-btns">${btns.join("")}</div>`
+        buildSide.innerHTML = `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen &amp; Baupreise</span></div><div class="lg-btns">${btns.join("")}</div>`
           + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`;
         buildSide.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
