@@ -939,7 +939,8 @@
       view.scale = Math.min(fit * MAX_ZOOM, Math.max(fit * MIN_ZOOM, view.scale));
       for (const [k, start, size, px] of [["cx", BOUNDS.x, BOUNDS.w, W], ["cy", BOUNDS.y, BOUNDS.h, Hpx]]) {
         const half = px / view.scale / 2;
-        const a = start + half, b = start + size - half;
+        const over = half * 1.1; // Brett darf weit über den Rand hinaus verschoben werden
+        const a = start + half - over, b = start + size - half + over;
         view[k] = Math.min(Math.max(a, b), Math.max(Math.min(a, b), view[k]));
       }
     }
