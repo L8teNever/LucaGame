@@ -1283,9 +1283,7 @@
       const buildSide = document.createElement("aside"); // „Bauen“ steht links neben dem Spielfeld
       buildSide.className = "lg-buildside";
       root.append(stage, side);
-      const sbar = document.getElementById("sidebar"); // „Bauen“ steht oben im linken Menü (erst da, beim Aufklappen)
-      const sbUsers = sbar?.querySelector(".user-section");
-      if (sbar && sbUsers) sbar.insertBefore(buildSide, sbUsers); else root.append(buildSide);
+      root.append(buildSide); // Bauen & Baupreise: immer sichtbar links auf dem Spielfeld
       let board = window.LucaBoard.create(stage, "classic");
       const KIND = { market: "Markt", mark: "Graues Feld", empty: "Leeres Feld" };
 
@@ -1326,6 +1324,7 @@
       gameMenu.append(darkBtn);
       side.append(gameMenu);
 
+      let buildShut = false; // Bauen-Karte eingeklappt?
       let st = null;        // Spielstand (beim Host die Wahrheit, sonst die letzte Kopie)
       let picked = null;    // ausgewählte eigene Figur (id)
       let placing = null;   // { a: "buy"|"build", kind, from? } – Feld wird gerade gewählt
@@ -1646,8 +1645,9 @@
           + `<div class="lg-sec"><div class="lg-sec-title"><span>Rohstoffe</span></div><div class="lg-inv">${items}</div></div>`
           + fxSec + cardSec
           + `<div class="lg-foot">${endBtn}</div>`;
-        buildSide.innerHTML = `<div class="lg-sec"><div class="lg-sec-title"><span>Bauen &amp; Baupreise</span></div><div class="lg-btns">${btns.join("")}</div>`
+        buildSide.innerHTML = `<div class="lg-sec${buildShut ? " lg-shut" : ""}"><button class="lg-sec-title lg-bs-head" type="button"><span>Bauen &amp; Baupreise</span><span class="lg-gm-chev">▾</span></button><div class="lg-btns">${btns.join("")}</div>`
           + `<p class="lg-tip">Einheiten und Karten kaufst du per Klick auf deine Gebäude.</p></div>`;
+        buildSide.querySelector(".lg-bs-head").onclick = () => { buildShut = !buildShut; buildSide.firstElementChild.classList.toggle("lg-shut", buildShut); };
         buildSide.querySelectorAll(".lg-build").forEach((b) => { b.onclick = () => startPlace("build", b.classList[2]); });
         hud.querySelector(".lg-end").onclick = () => send({ a: "end" });
         hud.querySelectorAll(".lg-orders li").forEach((li) => {

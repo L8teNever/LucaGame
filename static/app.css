@@ -664,8 +664,17 @@ html.lg-dragging .lg3-canvas { cursor: grabbing; }
 @keyframes lg-banner-pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); } 20% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(.95); } }
 
 /* „Bauen“ steht oben im linken Menü (Spielerliste), das über dem Spielfeld aufklappt */
-.lg-buildside { flex: none; max-height: 52vh; overflow-y: auto; padding: 0 12px 4px; scrollbar-width: thin; }
+.lg-buildside {
+  position: absolute; left: 10px; top: 76px; bottom: 10px; width: 270px; z-index: 3;
+  display: flex; flex-direction: column; overflow-y: auto; pointer-events: none;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent;
+}
 .lg-buildside:empty { display: none; }
+.lg-buildside .lg-sec { pointer-events: auto; }
+.lg-bs-head { width: 100%; display: flex; justify-content: space-between; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.lg-sec.lg-shut .lg-btns, .lg-sec.lg-shut .lg-tip { display: none; }
+.lg-sec.lg-shut .lg-gm-chev { transform: rotate(-90deg); }
+@media (max-width: 900px) { .lg-buildside { width: 210px; bottom: auto; max-height: 55vh; } }
 .lg-buildside .lg-sec { border-radius: 18px; padding: 12px 14px; }
 #app.in-game #sidebar { background: rgba(18, 21, 33, .97); -webkit-backdrop-filter: none; backdrop-filter: none; }
 #app.in-game #sidebar .me-card, #app.in-game #sidebar .search input { background: #232940; }
