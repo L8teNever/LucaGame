@@ -195,7 +195,7 @@
   // Live-Modus: Simon mit Automatik hat keine Züge, alle spielen gleichzeitig. Jede Figur darf nach einer Aktion kurz nicht.
   const isLive = (st) => isSimon(st) && !!st.auto;
   const LIVE_STEP = 600; // ms Pause je Figur zwischen zwei Aktionen
-  const AUTO_END = 10; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
+  const AUTO_END = 1; // Sekunden, bis ein Zug ohne mögliche Aktion von selbst endet
   const AUTO_STEP = 350; // ms zwischen zwei Automatik-Schritten (damit man zusehen kann)
   const RES = ["weizen", "holz", "schafe", "stein", "eisen", "kohle"];
   const RES_NAME = { weizen: "Weizen", holz: "Holz", schafe: "Fleisch", stein: "Stein", eisen: "Eisen", kohle: "Kohle" };
