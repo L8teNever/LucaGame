@@ -483,6 +483,15 @@ impl Hub {
                 if state.to_string().len() > MAX_STATE_BYTES {
                     return Err("Spielstand ist zu groß zum Speichern.".into());
                 }
+                // Schutz: ein aelterer Stand (kleinere Zugnummer) darf einen neueren nie ueberschreiben,
+                // z. B. wenn ein Browser nach einem Update versehentlich ein neues Spiel beginnt.
+                if let Some(old) = &lobby.state {
+                    let turn = |v: &serde_json::Value| v.get("turnNo").and_then(|t| t.as_u64()).unwrap_or(0);
+                    if turn(&state) < turn(old) {
+                        tracing::warn!("Spielstand von {me} abgelehnt: Zug {} < gespeichert {}", turn(&state), turn(old));
+                        return Err("Dein Spielstand ist älter als der gespeicherte – bitte die Seite neu laden (Strg+Shift+R).".into());
+                    }
+                }
                 lobby.state = Some(state);
             }
 
